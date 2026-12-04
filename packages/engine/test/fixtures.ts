@@ -147,3 +147,49 @@ export function tinyRaster(width: number, height: number) {
   x.fillRect(0, 0, width, height);
   return { canvas: c, context: x };
 }
+
+export async function stackedTrackingFixture(
+  layout: "split" | "separate" | "ambiguous" = "split",
+) {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([612, 1008]);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const x = 40,
+    width = 320;
+  const box = (top: number, height: number) =>
+    page.drawRectangle({
+      x,
+      y: 1008 - top - height,
+      width,
+      height,
+      borderWidth: 0.7,
+      borderColor: rgb(0, 0, 0),
+    });
+  const line = (str: string, top: number) =>
+    page.drawText(str, { x: x + 16, y: 1008 - top, font, size: 13 });
+  async function barcode(payload: string, top: number) {
+    const image = await pdf.embedPng(await barcodePng("Code128", payload));
+    page.drawImage(image, {
+      x: x + 25,
+      y: 1008 - top - 44,
+      width: 248,
+      height: 44,
+    });
+  }
+  box(38, 44);
+  line("INSTRUCTIONS: SHIP WITH DEMO ONLY", 64);
+  box(114, 268);
+  line("DELIVER TO: SYNTHETIC RECIPIENT A", 150);
+  line("PARCEL SELECT / POSTAGE PAID / e-VS", 188);
+  line("TRACKING ID", 230);
+  await barcode("123456789012", 250);
+  await barcode("345678901234", 325);
+  box(396, layout === "separate" ? 268 : 98);
+  line(
+    layout === "split" ? "TRACKING # e-VS" : "SHIP TO: SYNTHETIC RECIPIENT B",
+    420,
+  );
+  if (layout !== "split") line("TRACKING # e-VS", 439);
+  await barcode("567890123456", layout === "split" ? 437 : 445);
+  return pdf.save();
+}

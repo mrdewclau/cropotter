@@ -1000,6 +1000,30 @@ select {
   width: 100%;
   font-size: 16px;
 }
+.crop-suggestion {
+  background: #fffefa;
+  border: 1px solid var(--rule);
+  padding: 8px 10px;
+  margin: 4px 0 8px;
+  font-size: 0.8125rem;
+}
+.crop-suggestion strong {
+  color: var(--indigo);
+}
+.crop-suggestion p {
+  color: var(--muted);
+  margin: 4px 0 6px;
+}
+.crop-suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.crop-suggestion-actions .button {
+  font-size: 0.75rem;
+  min-height: 44px;
+  padding: 4px 8px;
+}
 .crop-group-controls {
   margin: 0 0 8px;
   border-block: 1px solid var(--rule);

@@ -4,6 +4,11 @@ import { contains } from "./geometry.js";
 import { scanBarcodes } from "./barcodes.js";
 import { gray, hasOutsideInk, inkBounds, rasterRegions } from "./pixels.js";
 import { PdfBackend } from "./pdf.js";
+import {
+  hasRecommendationGeometry,
+  readLabelLandmarks,
+  suggestLabelCrop,
+} from "./recommendation.js";
 import type {
   Analysis,
   Candidate,
@@ -216,7 +221,22 @@ export async function analyzeDocument(
         )
       )
         p.warnings.push("UNASSIGNED_BARCODE");
+      if (p.rotation === 0 && hasRecommendationGeometry(p)) {
+        try {
+          const landmarks = await readLabelLandmarks(
+            page.streamTextContent(),
+            (x, y) => viewport.convertToViewportPoint(x, y),
+            options.signal,
+          );
+          const recommendedCrop = suggestLabelCrop(p, landmarks);
+          if (recommendedCrop) p.recommendedCrop = recommendedCrop;
+        } catch {
+          // Optional evidence must not prevent manual review on an unreadable page.
+          checkAbort(options.signal);
+        }
+      }
       p.status =
+        !p.recommendedCrop &&
         p.candidates.length &&
         p.candidates.every((c) => c.confidence === "high") &&
         !p.warnings.length

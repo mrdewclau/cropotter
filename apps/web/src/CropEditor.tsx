@@ -150,6 +150,19 @@ export function CropEditor({
     resetGroup();
     setStatus("Selected crops kept as separate labels.");
   }
+  function chooseSuggestion(useRecommendation: boolean) {
+    setChoices((prev) => [
+      ...prev.filter((choice) => choice.pageIndex !== page.pageIndex),
+      ...initialSelections({ ...analysis, pages: [page] }, useRecommendation),
+    ]);
+    setSelected(0);
+    resetGroup();
+    setStatus(
+      useRecommendation
+        ? "Suggested crop restored."
+        : "Original crop boxes restored.",
+    );
+  }
   function go(index: number) {
     resetGroup();
     setStatus("");
@@ -333,6 +346,29 @@ export function CropEditor({
             Select the whole shipping label, including every barcode. We’ll add
             the white margins.
           </p>
+          {page.recommendedCrop && (
+            <section className="crop-suggestion" aria-label="Suggested crop">
+              <strong>Suggested crop</strong>
+              <p>
+                One label including its tracking strip. Check the frame before
+                exporting.
+              </p>
+              <div className="crop-suggestion-actions">
+                <button
+                  className="button secondary"
+                  onClick={() => chooseSuggestion(true)}
+                >
+                  Use suggested crop
+                </button>
+                <button
+                  className="button secondary"
+                  onClick={() => chooseSuggestion(false)}
+                >
+                  Show original crops
+                </button>
+              </div>
+            </section>
+          )}
           {crops.length > 1 && (
             <details
               className="crop-group-controls"

@@ -1,5 +1,9 @@
 # Pick up CropOtter here
 
+## Suggested crops — 2026-12-04
+
+The live crop editor pre-fills one editable suggestion for confidently linked eVS tracking strips and leaves ambiguous pages in manual review. The original boxes are one tap away. See [deployment, regression tests and rollback](docs/deployment-2026-12-04-suggested-crop.md).
+
 ## Crop selection release — 2026-12-04
 
 Crop review now supports **Select or merge crops**, with an explicit opt-in to discard unselected regions on the current page. **Keep only selected** preserves the chosen crops as separate outputs. The narrow xref predictor compatibility fix is included. See [deployment and verification](docs/deployment-2026-12-04.md) for the live source, tests and rollback.
