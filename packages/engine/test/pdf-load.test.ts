@@ -82,6 +82,48 @@ describe("bounded PDF structure parsing", () => {
       ),
     ).rejects.toMatchObject({ code: "LIMIT_EXCEEDED" });
   });
+  async function xrefWithPngRows(rows: Uint8Array, columns = 5) {
+    const source = await PDFDocument.create();
+    source.addPage([72, 72]);
+    source.context.register(
+      source.context.flateStream(rows, {
+        Type: "XRef",
+        Size: 1,
+        W: [1, 2, 2],
+        Root: source.catalog.context.trailerInfo.Root,
+        DecodeParms: { Predictor: 12, Columns: columns },
+      }),
+    );
+    return source.save({ useObjectStreams: false });
+  }
+
+  it("accepts bounded PNG Up predictor rows in an xref stream", async () => {
+    const bytes = await xrefWithPngRows(new Uint8Array([2, 0, 0, 0, 255, 255]));
+    await expect(preflightPdf(bytes, DEFAULT_LIMITS)).resolves.toBeUndefined();
+  });
+
+  it.each([
+    { bytes: [2, 0, 0, 0, 255, 255], columns: 4 },
+    { bytes: [2, 0, 0, 0, 255], columns: 5 },
+    { bytes: [5, 0, 0, 0, 255, 255], columns: 5 },
+  ])(
+    "rejects malformed predictor-encoded xref rows",
+    async ({ bytes, columns }) => {
+      const pdf = await xrefWithPngRows(new Uint8Array(bytes), columns);
+      await expect(preflightPdf(pdf, DEFAULT_LIMITS)).rejects.toMatchObject({
+        code: "INVALID_PDF",
+      });
+    },
+  );
+
+  it("keeps the decoded byte limit for predictor-encoded xref", async () => {
+    const bytes = await xrefWithPngRows(new Uint8Array(65536));
+    expect(bytes.length).toBeLessThan(8192);
+    await expect(
+      preflightPdf(bytes, { ...DEFAULT_LIMITS, maxBytes: 8192 }),
+    ).rejects.toMatchObject({ code: "LIMIT_EXCEEDED" });
+  });
+
   it("keeps simultaneous decoding budgets separate", async () => {
     const bytes = await structuralStream("ObjStm");
     const results = await Promise.allSettled([

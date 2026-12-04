@@ -176,7 +176,17 @@ export async function loadBoundedPdf(
         : parms
           ? [parms]
           : [];
+    const predictorParams = params[0];
+    const pngXref =
+      type === PDFName.of("XRef") &&
+      filters.length === 1 &&
+      params.length === 1 &&
+      predictorParams instanceof PDFDict &&
+      predictorParams
+        .lookupMaybe(PDFName.of("Predictor"), PDFNumber)
+        ?.asNumber() === 12;
     if (
+      !pngXref &&
       params.some(
         (param) =>
           param !== PDFNull &&
@@ -221,8 +231,14 @@ export async function loadBoundedPdf(
           "The PDF cross-reference widths are invalid.",
         );
       const index = stream.dict.lookup(PDFName.of("Index"));
+      let entries = objectCount!;
       if (index instanceof PDFArray) {
-        let entries = 0;
+        if (index.size() % 2 !== 0)
+          throw new EngineError(
+            "INVALID_PDF",
+            "The PDF cross-reference index is invalid.",
+          );
+        entries = 0;
         for (let i = 0; i < index.size(); i += 2) {
           const length = index.lookup(i + 1, PDFNumber).asNumber();
           if (!Number.isSafeInteger(length) || length < 0)
@@ -232,6 +248,47 @@ export async function loadBoundedPdf(
             );
           entries += length;
           if (entries > maximumObjects) throw limit();
+        }
+      }
+      if (pngXref) {
+        // pdf-lib scans the object bodies, not these xref offsets. Check the
+        // predictor rows under the existing budget without decoding them here.
+        const columns =
+          predictorParams
+            .lookupMaybe(PDFName.of("Columns"), PDFNumber)
+            ?.asNumber() ?? 1;
+        const colors =
+          predictorParams
+            .lookupMaybe(PDFName.of("Colors"), PDFNumber)
+            ?.asNumber() ?? 1;
+        const bits =
+          predictorParams
+            .lookupMaybe(PDFName.of("BitsPerComponent"), PDFNumber)
+            ?.asNumber() ?? 8;
+        const width = widths
+          .asArray()
+          .reduce(
+            (sum, item) => sum + context.lookup(item, PDFNumber).asNumber(),
+            0,
+          );
+        if (
+          !width ||
+          columns !== width ||
+          colors !== 1 ||
+          bits !== 8 ||
+          data.length !== entries * (width + 1)
+        )
+          throw new EngineError(
+            "INVALID_PDF",
+            "The predictor-encoded cross-reference rows are invalid.",
+          );
+        for (let offset = 0; offset < data.length; offset += width + 1) {
+          checkAbort(signal);
+          if (data[offset] > 4)
+            throw new EngineError(
+              "INVALID_PDF",
+              "The cross-reference row predictor is invalid.",
+            );
         }
       }
       continue;
