@@ -41,6 +41,12 @@ export interface Candidate {
   confidence: "high" | "review";
   reasons: string[];
 }
+export interface CropRecommendation {
+  region: Rect;
+  rotation: Rotation;
+  candidateIds: string[];
+  reason: "linked-tracking-section";
+}
 export interface PageAnalysis {
   pageIndex: number;
   widthPt: number;
@@ -49,6 +55,7 @@ export interface PageAnalysis {
   status: "blank" | "detected" | "needs_review";
   inkBounds?: Rect;
   candidates: Candidate[];
+  recommendedCrop?: CropRecommendation;
   barcodes: BarcodeEvidence[];
   warnings: string[];
   hasAnnotations: boolean;

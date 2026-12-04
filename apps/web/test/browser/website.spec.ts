@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { PDFDocument } from "pdf-lib";
 import { unzipSync } from "fflate";
 import AxeBuilder from "@axe-core/playwright";
+import { stackedTrackingFixture } from "../../../../packages/engine/test/fixtures.js";
 
 const fixture = (name: string) =>
   fileURLToPath(
@@ -437,6 +438,30 @@ test("keeps multiple selected crops as separate labels", async ({ page }) => {
   await dialog.getByRole("button", { name: "Use these crops" }).click();
   await page.getByLabel("I’ve checked the crop and all label details.").check();
   await checkPdf(await download(page, page.locator('a[download$=".pdf"]')), 2);
+});
+
+test("prefills a suggested crop and can restore every original box", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "synthetic-stacked-label.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from(await stackedTrackingFixture()),
+  });
+  const dialog = page.getByRole("dialog");
+  const suggestion = dialog.getByRole("region", { name: "Suggested crop" });
+  await expect(suggestion).toBeVisible();
+  await expect(dialog.locator(".crop-box")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Show original crops" }).click();
+  await expect(dialog.locator(".crop-box")).toHaveCount(3);
+  await dialog.getByRole("button", { name: "Use suggested crop" }).click();
+  await expect(dialog.locator(".crop-box")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Use these crops" }).click();
+  const pdf = page.locator('a[download$=".pdf"]');
+  await expect(pdf).toHaveAttribute("aria-disabled", "true");
+  await page.getByLabel("I’ve checked the crop and all label details.").check();
+  await checkPdf(await download(page, pdf));
 });
 
 test("accepts a signed PDF link, reports a link error and ignores a cancelled fetch", async ({

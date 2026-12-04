@@ -95,10 +95,21 @@ export function mergeCropSelections(
   };
 }
 
-export function initialSelections(analysis: Analysis): Selection[] {
+export function initialSelections(
+  analysis: Analysis,
+  useRecommendations = true,
+): Selection[] {
   return analysis.pages.flatMap<Selection>((page) => {
     if (page.status === "blank")
       return [{ pageIndex: page.pageIndex, skip: true }];
+    if (useRecommendations && page.recommendedCrop)
+      return [
+        {
+          pageIndex: page.pageIndex,
+          region: fitRegion(page.recommendedCrop.region, page),
+          rotation: page.recommendedCrop.rotation,
+        },
+      ];
     const choices = [...page.candidates].sort(
       (a, b) =>
         (a.confidence === "high" ? 0 : 1) - (b.confidence === "high" ? 0 : 1) ||
