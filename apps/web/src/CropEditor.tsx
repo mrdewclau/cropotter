@@ -15,6 +15,7 @@ import type {
 import {
   initialSelections,
   fitRegion,
+  mergeCropSelections,
   moveRegion,
   resizeRegion,
 } from "./lib/crop.js";
@@ -41,6 +42,10 @@ export function CropEditor({
   const [pageIndex, setPageIndex] = useState(0);
   const [selected, setSelected] = useState(0);
   const [error, setError] = useState("");
+  const [groupOpen, setGroupOpen] = useState(false);
+  const [picked, setPicked] = useState<Set<number>>(() => new Set());
+  const [discardOthers, setDiscardOthers] = useState(false);
+  const [status, setStatus] = useState("");
   const drag = useRef<
     | {
         index: number;
@@ -120,12 +125,41 @@ export function CropEditor({
         : moveRegion(choices[index].region!, dx, dy, page),
     );
   }
+  function resetGroup() {
+    setGroupOpen(false);
+    setPicked(new Set());
+    setDiscardOthers(false);
+  }
+  function mergeSelected() {
+    const result = mergeCropSelections(choices, page, picked, discardOthers);
+    if (!result) return;
+    setChoices(result.choices);
+    setSelected(result.selected);
+    resetGroup();
+    setStatus("Selected crops combined into one label.");
+  }
+  function keepSelectedSeparately() {
+    if (!picked.size) return;
+    setChoices((prev) =>
+      prev.filter(
+        (choice, index) =>
+          choice.pageIndex !== page.pageIndex || picked.has(index),
+      ),
+    );
+    setSelected(0);
+    resetGroup();
+    setStatus("Selected crops kept as separate labels.");
+  }
   function go(index: number) {
+    resetGroup();
+    setStatus("");
     setPageIndex(index);
     setSelected(0);
     setError("");
   }
   function skip(value: boolean) {
+    resetGroup();
+    setStatus("");
     setChoices((prev) => [
       ...prev.filter((s) => s.pageIndex !== page.pageIndex),
       ...(value
@@ -135,6 +169,8 @@ export function CropEditor({
     setSelected(0);
   }
   function add() {
+    resetGroup();
+    setStatus("");
     setChoices((prev) => [
       ...prev.filter((s) => s.pageIndex !== page.pageIndex || !s.skip),
       {
@@ -151,6 +187,8 @@ export function CropEditor({
     setSelected(crops.length);
   }
   function remove() {
+    resetGroup();
+    setStatus("");
     if (!crop) return;
     setChoices((prev) => prev.filter((_, i) => i !== crop.index));
     setSelected(Math.max(0, selected - 1));
@@ -245,7 +283,7 @@ export function CropEditor({
                       key={c.index}
                       role="group"
                       aria-label={`Crop ${i + 1}`}
-                      className={`crop-box ${crop?.index === c.index ? "selected" : ""}`}
+                      className={`crop-box ${crop?.index === c.index ? "selected" : ""} ${groupOpen && picked.has(c.index) ? "group-picked" : ""}`}
                       style={{
                         left: `${(r.x / page.widthPt) * 100}%`,
                         top: `${(r.y / page.heightPt) * 100}%`,
@@ -295,6 +333,71 @@ export function CropEditor({
             Select the whole shipping label, including every barcode. We’ll add
             the white margins.
           </p>
+          {crops.length > 1 && (
+            <details
+              className="crop-group-controls"
+              open={groupOpen}
+              onToggle={(event) => setGroupOpen(event.currentTarget.open)}
+            >
+              <summary>Select or merge crops</summary>
+              <fieldset>
+                <legend>Select crops on this page</legend>
+                <div className="crop-group-options">
+                  {crops.map((c, i) => (
+                    <label key={c.index}>
+                      <input
+                        type="checkbox"
+                        checked={picked.has(c.index)}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          setPicked((prev) => {
+                            const next = new Set(prev);
+                            if (checked) next.add(c.index);
+                            else next.delete(c.index);
+                            return next;
+                          });
+                        }}
+                      />
+                      Crop {i + 1}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <p>
+                Merge makes one frame around the selected crops, including the
+                space between them.
+              </p>
+              <label className="discard-other-crops">
+                <input
+                  type="checkbox"
+                  checked={discardOthers}
+                  onChange={(event) =>
+                    setDiscardOthers(event.currentTarget.checked)
+                  }
+                />
+                Discard other crops on this page when merging
+              </label>
+              <div className="crop-group-actions">
+                <button
+                  className="button primary"
+                  disabled={picked.size < 2}
+                  onClick={mergeSelected}
+                >
+                  Merge selected crops
+                </button>
+                <button
+                  className="button secondary"
+                  disabled={!picked.size}
+                  onClick={keepSelectedSeparately}
+                >
+                  Keep only selected
+                </button>
+              </div>
+            </details>
+          )}
+          <div className="sr-only" role="status">
+            {status}
+          </div>
           <label className="review-check">
             <input
               type="checkbox"
