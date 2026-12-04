@@ -1,0 +1,7 @@
+# CropOtter suggested crop release — 2026-12-04
+
+- Built `56e0645571149e9557392bd3729da1e69f5ef08d` ([PR #7](https://github.com/mrdewclau/cropotter/pull/7)); production image `sha256:eebe15667b3a912045b0b8df9b1ee3d29e767115010e8c618ea7d410773ef2d3`, tagged `cropotter:suggest-crop-56e0645` and `cropotter:local`. Only the CropOtter container was restarted. Existing proxy, DNS, resource limits and other services are unchanged.
+- Combines aligned label and eVS tracking sections only when corroborated by readable barcodes and PDF text landmarks. Does not infer shipment identity from barcode count. No text or private documents are retained by the recommendation. The editor exposes the original boxes and still requires manual review.
+- Typechecks, production build, 70 engine tests, 51 web tests and six focused Chromium/emulated-iPhone WebKit tests passed. Cases include split/eVS, ambiguous labels, separate shipments, native labels, restoring original crops and explicit review before export.
+- Verified health and the original link on production. Private validation identified a barcode readability difference between 203 and 300 DPI; existing warnings were preserved. No customer label or signed URL is committed.
+- Rollback: tag `cropotter:before-suggest-crop-20261204` as `cropotter:local`, then run `docker compose -p cropotter -f deploy/compose.yaml up -d --no-build --no-deps app` from `/opt/cropotter`. The prior release retains manual crop merging.
