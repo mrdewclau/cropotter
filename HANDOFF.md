@@ -1,5 +1,9 @@
 # Pick up CropOtter here
 
+## Crop selection release — 2026-12-04
+
+Crop review now supports **Select or merge crops**, with an explicit opt-in to discard unselected regions on the current page. **Keep only selected** preserves the chosen crops as separate outputs. The narrow xref predictor compatibility fix is included. See [deployment and verification](docs/deployment-2026-12-04.md) for the live source, tests and rollback.
+
 Last updated: **2026-10-23 (America/New_York)**. The public repository is deployed on DigitalOcean and GoDaddy DNS points cropotter.com to it. See `docs/deployment-2026-10-23.md` for the latest production record.
 
 ## Continue locally

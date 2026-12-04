@@ -1,0 +1,7 @@
+# CropOtter production release — 2026-12-04
+
+- Source built: `4b32c601e970052d3f67f7ac09479a7dd0f6ad17` ([PR #6](https://github.com/mrdewclau/cropotter/pull/6)), including the bounded PNG Up cross-reference fix from [PR #5](https://github.com/mrdewclau/cropotter/pull/5).
+- Production image: `sha256:0389bd287900330416d82e5ee1dfd5bc63a60f6ba9fa9d5c4dad7b0b469b2c50`, tagged `cropotter:merge-crops-4b32c60` and `cropotter:local`. Existing proxy, DNS, resource limits and unrelated services are unchanged. The legacy builder on the existing host used the equivalent no-build-secret npm install step in a temporary staged Dockerfile; the pinned Node base and runtime controls stayed unchanged.
+- Confirmed the production health response and new front-end assets. Live link intake accepted the original private PDF; selecting the two label regions and explicitly dropping the unrelated region produced one merged crop, reaching normal manual review. No private material was retained in the repository.
+- Local typecheck, 51 web unit tests, production build, and four focused desktop Chromium and emulated iPhone WebKit tests passed. The browser tests verify PDF dimensions and page counts for merged and separate selections.
+- Rollback: from `/opt/cropotter`, tag `cropotter:before-merge-crops-20261204` as `cropotter:local`, then use `docker compose -p cropotter -f deploy/compose.yaml up -d --no-build --no-deps app`. That image preserves the xref compatibility fix. Recheck production health and link intake without changing DNS.
