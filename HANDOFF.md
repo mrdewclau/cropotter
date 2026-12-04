@@ -1,5 +1,9 @@
 # Pick up CropOtter here
 
+## Batch PDF upload — 2026-12-04
+
+Select or drop multiple PDFs to prepare one ordered 4 × 6 print file. A bad file can be removed without losing the others, and flagged labels retain crop review and explicit acknowledgement. See [batch verification and rollout](docs/deployment-2026-12-04-batch.md).
+
 ## Safe browser updates — 2026-12-04
 
 A returning idle tab offers **Update ready** when it sees a different deployed build. It never reloads automatically or while a link, conversion, crop review, or result is active. See [verification and rollout](docs/deployment-2026-12-04-safe-update.md).

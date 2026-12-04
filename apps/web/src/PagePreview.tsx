@@ -8,6 +8,7 @@ export function PagePreview({
   height,
   children,
   onError,
+  label,
 }: {
   source: Uint8Array;
   pageIndex: number;
@@ -15,6 +16,7 @@ export function PagePreview({
   height: number;
   children: ReactNode;
   onError: (message: string) => void;
+  label?: string;
 }) {
   const [document, setDocument] = useState<PDFDocumentProxy>();
   const [loading, setLoading] = useState(true);
@@ -84,7 +86,7 @@ export function PagePreview({
     >
       <canvas
         ref={canvas}
-        aria-label={`Original PDF page ${pageIndex + 1}`}
+        aria-label={label ?? `Original PDF page ${pageIndex + 1}`}
         role="img"
       />
       {!loading && children}

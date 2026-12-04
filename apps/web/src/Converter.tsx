@@ -76,6 +76,7 @@ export function Intake({
                 id="label-file"
                 aria-label="Upload PDF"
                 accept=".pdf,application/pdf"
+                multiple
                 className="sr-only"
                 tabIndex={-1}
                 onChange={(e) => onFile(e.target.files)}
@@ -103,9 +104,9 @@ export function Intake({
                 </span>
                 <strong>Drop your PDF here</strong>
                 <span>
-                  or <span className="text-link">choose a file</span>
+                  or <span className="text-link">choose files</span>
                 </span>
-                <small>PDF · UP TO 25 MB · 50 PAGES</small>
+                <small>PDF · UP TO 10 FILES · 25 MB TOTAL</small>
               </button>
             </div>
           ) : (
