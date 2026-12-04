@@ -1,5 +1,9 @@
 # Pick up CropOtter here
 
+## Safe browser updates — 2026-12-04
+
+A returning idle tab offers **Update ready** when it sees a different deployed build. It never reloads automatically or while a link, conversion, crop review, or result is active. See [verification and rollout](docs/deployment-2026-12-04-safe-update.md).
+
 ## Suggested crops — 2026-12-04
 
 The live crop editor pre-fills one editable suggestion for confidently linked eVS tracking strips and leaves ambiguous pages in manual review. The original boxes are one tap away. See [deployment, regression tests and rollback](docs/deployment-2026-12-04-suggested-crop.md).

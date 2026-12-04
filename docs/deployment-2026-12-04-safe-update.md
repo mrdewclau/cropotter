@@ -1,0 +1,6 @@
+# Safe browser updates — 2026-12-04
+
+- The build publishes a small same-origin `/release.json` with a per-build identifier that is also compiled into its client. The manifest is `no-store`; existing HTML revalidation and hashed asset policies are unchanged. A tab checks when opened or returned to; no background polling, remote tracking, stored labels, or changes to crop/print review.
+- A detected change offers **Update ready** only in an idle app. A pasted link, active conversion or crop review, and unreset result all prevent the button from appearing. The user must tap to reload. A tab opened before this feature shipped needs one normal reload to acquire it.
+- Web typecheck, production build, 51 web tests and four focused Chromium/iPhone WebKit regressions passed. With two separately built clients on one loopback origin, an emulated iPhone tab held its open crop through the swap, then loaded the replacement only after intentionally returning to intake and tapping. The 320 CSS pixel test checks button visibility.
+- GoDaddy DNS, Caddy and unrelated services are unchanged. Roll back by restoring the prior image tagged `cropotter:before-safe-update-20261204` as `cropotter:local`, then running `docker compose -p cropotter -f deploy/compose.yaml up -d --no-build --no-deps app` from `/opt/cropotter`.

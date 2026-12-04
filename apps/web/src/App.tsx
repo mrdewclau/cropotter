@@ -10,6 +10,7 @@ import { Intake, Processing } from "./Converter.js";
 import { ResultPanel } from "./ResultPanel.js";
 import { CropEditor } from "./CropEditor.js";
 import { HelpDialog } from "./HelpDialog.js";
+import { useUpdateReady } from "./lib/update.js";
 import { Icon } from "./Icon.js";
 import { bytesUrl, downloadName, makeArchive } from "./lib/downloads.js";
 import {
@@ -41,6 +42,8 @@ const PROGRESS: Record<Progress["stage"], string> = {
 };
 type Source = { name: string; bytes: Uint8Array };
 export function App() {
+  const updateReady = useUpdateReady();
+  const [linkDraft, setLinkDraft] = useState("");
   const [outputName, setOutputName] = useState("");
   const [source, setSource] = useState<Source>();
   const [result, setResult] = useState<Conversion>();
@@ -274,6 +277,7 @@ export function App() {
     setBusy(undefined);
   }
   function reset() {
+    setLinkDraft("");
     cleared.current = true;
     sourceVersion.current++;
     setReviewAcknowledged(false);
@@ -337,6 +341,7 @@ export function App() {
       const value = await loadSource(job.controller.signal);
       if (!active(job.id)) return;
       cleared.current = false;
+      setLinkDraft("");
       setSource(value);
       setOutputName(`${fileStem(value.name)}-4x6`);
       await format(value, job);
@@ -456,13 +461,22 @@ export function App() {
       }
     }
   }
+  // Drafts, documents and download URLs all live in this tab's memory.
+  const canUpdate =
+    updateReady &&
+    !linkDraft &&
+    !source &&
+    !analysis &&
+    !result &&
+    !busy &&
+    !help;
   return (
     <>
       <a className="skip-link" href="#converter">
         Skip to label formatter
       </a>
       <div className="site-shell">
-        <header className="site-header">
+        <header className={`site-header${canUpdate ? " has-update" : ""}`}>
           <a
             href="#"
             className="brand"
@@ -482,6 +496,17 @@ export function App() {
           </a>
           <span className="header-purpose">YOUR LABELS. READY TO GO.</span>
           <nav aria-label="Main navigation">
+            {canUpdate && (
+              <button
+                className="text-button update-ready"
+                onClick={() => {
+                  if (canUpdate && !running.current && cleared.current)
+                    window.location.reload();
+                }}
+              >
+                Update ready
+              </button>
+            )}
             <button
               className="text-button"
               onClick={(e) => {
@@ -530,6 +555,8 @@ export function App() {
               <Intake
                 onFile={fromFiles}
                 onLink={fromLink}
+                url={linkDraft}
+                onUrl={setLinkDraft}
                 onSample={sample}
                 onPrivacy={() => setHelp("privacy")}
                 error={error}

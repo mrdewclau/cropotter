@@ -4,18 +4,21 @@ import { HeroScene } from "./HeroScene.js";
 export function Intake({
   onFile,
   onLink,
+  url,
+  onUrl,
   onSample,
   onPrivacy,
   error,
 }: {
   onFile: (files: FileList | null) => void;
   onLink: (url: string) => void;
+  url: string;
+  onUrl: (value: string) => void;
   onSample: () => void;
   onPrivacy: () => void;
   error: string;
 }) {
   const [tab, setTab] = useState<"upload" | "link">("upload");
-  const [url, setUrl] = useState("");
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   function tabKey(event: KeyboardEvent<HTMLButtonElement>) {
@@ -127,7 +130,7 @@ export function Intake({
                 spellCheck={false}
                 placeholder="https://…/your-label.pdf"
                 value={url}
-                onChange={(e) => setUrl(e.target.value)}
+                onChange={(e) => onUrl(e.target.value)}
                 aria-describedby="link-help"
               />
               <p id="link-help">
