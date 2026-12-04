@@ -1000,6 +1000,53 @@ select {
   width: 100%;
   font-size: 16px;
 }
+.crop-group-controls {
+  margin: 0 0 8px;
+  border-block: 1px solid var(--rule);
+  font-size: 0.8125rem;
+}
+.crop-group-controls summary {
+  min-height: 44px;
+  padding: 12px 0;
+  color: var(--indigo);
+  cursor: pointer;
+  font-weight: 700;
+}
+.crop-group-controls fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.crop-group-options,
+.crop-group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.crop-group-options label,
+.discard-other-crops {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.crop-group-controls input {
+  flex-shrink: 0;
+  accent-color: var(--indigo);
+}
+.crop-group-actions {
+  padding-bottom: 10px;
+}
+.crop-group-actions .button {
+  min-height: 44px;
+  font-size: 0.75rem;
+}
+.crop-box.group-picked .crop-badge {
+  background: var(--indigo);
+  outline: 2px solid white;
+  font-weight: 700;
+}
 .rotation-control {
   display: flex;
   justify-content: space-between;

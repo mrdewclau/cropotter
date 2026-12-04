@@ -4,8 +4,12 @@ import {
   moveRegion,
   resizeRegion,
   initialSelections,
+  mergeCropSelections,
 } from "../src/lib/crop.js";
-import type { Analysis } from "../../../packages/engine/src/types.js";
+import type {
+  Analysis,
+  Selection,
+} from "../../../packages/engine/src/types.js";
 const page = { widthPt: 600, heightPt: 800 };
 it("keeps a moved crop intact inside the page, including touch drags beyond the edge", () => {
   const result = moveRegion(
@@ -65,4 +69,35 @@ it("accounts for every page and preserves separate labels without duplicate sugg
   expect(selections.find((s) => s.pageIndex === 1)).toMatchObject({
     skip: true,
   });
+});
+
+it("merges only selected same-page regions into one rectangle and optionally discards siblings", () => {
+  const choices: Selection[] = [
+    { pageIndex: 0, region: { x: 32, y: 12, width: 410, height: 55 } },
+    { pageIndex: 0, region: { x: 40, y: 460, width: 312, height: 118 } },
+    { pageIndex: 1, skip: true },
+    {
+      pageIndex: 0,
+      region: { x: 37, y: 110, width: 315, height: 332 },
+      rotation: 0,
+    },
+  ];
+  const currentPage = { ...page, pageIndex: 0 };
+  const picked = new Set([1, 2, 3]);
+  const merged = {
+    pageIndex: 0,
+    region: { x: 37, y: 110, width: 315, height: 468 },
+    rotation: 0,
+  };
+  expect(mergeCropSelections(choices, currentPage, picked)).toEqual({
+    choices: [choices[0], merged, choices[2]],
+    selected: 1,
+  });
+  expect(mergeCropSelections(choices, currentPage, picked, true)).toEqual({
+    choices: [merged, choices[2]],
+    selected: 0,
+  });
+  expect(
+    mergeCropSelections(choices, currentPage, new Set([1, 2])),
+  ).toBeUndefined();
 });

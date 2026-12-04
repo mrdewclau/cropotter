@@ -384,6 +384,61 @@ test("opens a real PDF crop preview, supports movement and requires review ackno
   await checkPdf(await download(page, pdf));
 });
 
+test("merges two selected crops into one 4 × 6 export and excludes the unselected crop", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator("input[type=file]").setInputFiles(fixture("native"));
+  await ready(page);
+  await page.getByRole("button", { name: "Adjust crop" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Add another label" }).click();
+  await dialog.getByRole("button", { name: "Add another label" }).click();
+  // Separate the second and third boxes without relying on a pointer's size.
+  await dialog
+    .getByRole("button", { name: "Move crop for label 3", exact: true })
+    .press("ArrowDown");
+  await dialog.getByText("Select or merge crops", { exact: true }).click();
+  const merge = dialog.getByRole("button", { name: "Merge selected crops" });
+  await expect(merge).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: "Crop 2", exact: true }).check();
+  await expect(merge).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: "Crop 3", exact: true }).check();
+  await dialog.getByRole("checkbox", { name: /Discard other crops/ }).check();
+  await merge.click();
+  await expect(dialog.locator(".crop-box")).toHaveCount(1);
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Selected crops combined into one label.",
+  );
+  await dialog.getByRole("button", { name: "Use these crops" }).click();
+  await expect(
+    page.getByRole("heading", { name: /One last look/i }),
+  ).toBeVisible();
+  const pdf = page.locator('a[download$=".pdf"]');
+  await expect(pdf).toHaveAttribute("aria-disabled", "true");
+  // Test acknowledgement is for the synthetic fixture only.
+  await page.getByLabel("I’ve checked the crop and all label details.").check();
+  await checkPdf(await download(page, pdf), 1);
+});
+
+test("keeps multiple selected crops as separate labels", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("input[type=file]").setInputFiles(fixture("native"));
+  await ready(page);
+  await page.getByRole("button", { name: "Adjust crop" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Add another label" }).click();
+  await dialog.getByRole("button", { name: "Add another label" }).click();
+  await dialog.getByText("Select or merge crops", { exact: true }).click();
+  await dialog.getByRole("checkbox", { name: "Crop 2", exact: true }).check();
+  await dialog.getByRole("checkbox", { name: "Crop 3", exact: true }).check();
+  await dialog.getByRole("button", { name: "Keep only selected" }).click();
+  await expect(dialog.locator(".crop-box")).toHaveCount(2);
+  await dialog.getByRole("button", { name: "Use these crops" }).click();
+  await page.getByLabel("I’ve checked the crop and all label details.").check();
+  await checkPdf(await download(page, page.locator('a[download$=".pdf"]')), 2);
+});
+
 test("accepts a signed PDF link, reports a link error and ignores a cancelled fetch", async ({
   page,
 }) => {

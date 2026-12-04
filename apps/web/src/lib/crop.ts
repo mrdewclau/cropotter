@@ -49,6 +49,52 @@ export function resizeRegion(
     page,
   );
 }
+// Crop coordinates are all in the original page's viewport, so the union
+// preserves the paper's layout, including the strip between adjacent crops.
+export function mergeCropSelections(
+  choices: Selection[],
+  page: PageSize & Pick<PageAnalysis, "pageIndex">,
+  picked: ReadonlySet<number>,
+  discardOthers = false,
+): { choices: Selection[]; selected: number } | undefined {
+  const parts = choices.flatMap((choice, index) =>
+    picked.has(index) &&
+    choice.pageIndex === page.pageIndex &&
+    !choice.skip &&
+    choice.region
+      ? [{ index, choice, region: choice.region }]
+      : [],
+  );
+  if (parts.length < 2) return;
+  const [first] = parts;
+  const x = Math.min(...parts.map(({ region }) => region.x));
+  const y = Math.min(...parts.map(({ region }) => region.y));
+  const right = Math.max(...parts.map(({ region }) => region.x + region.width));
+  const bottom = Math.max(
+    ...parts.map(({ region }) => region.y + region.height),
+  );
+  const merged: Selection = {
+    pageIndex: page.pageIndex,
+    region: fitRegion({ x, y, width: right - x, height: bottom - y }, page),
+    rotation: first.choice.rotation ?? 0,
+  };
+  const included = new Set(parts.map(({ index }) => index));
+  const next = choices.flatMap((choice, index) =>
+    index === first.index
+      ? [merged]
+      : included.has(index) ||
+          (discardOthers && choice.pageIndex === page.pageIndex)
+        ? []
+        : [choice],
+  );
+  return {
+    choices: next,
+    selected: next
+      .filter((choice) => choice.pageIndex === page.pageIndex)
+      .indexOf(merged),
+  };
+}
+
 export function initialSelections(analysis: Analysis): Selection[] {
   return analysis.pages.flatMap<Selection>((page) => {
     if (page.status === "blank")
