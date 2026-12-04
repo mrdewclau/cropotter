@@ -329,17 +329,19 @@ export function createApp(options: AppOptions = {}) {
       );
       res.setHeader(
         "Cache-Control",
-        extname(file) === ".html" ||
-          [
-            "/agents/manifest.json",
-            "/agents/SHA256SUMS",
-            "/agents/guide.md",
-          ].includes(pathname)
-          ? "no-cache"
-          : pathname.startsWith("/assets/") ||
-              pathname.startsWith("/engine-assets/")
-            ? "public, max-age=31536000, immutable"
-            : "public, max-age=86400",
+        pathname === "/release.json"
+          ? "no-store"
+          : extname(file) === ".html" ||
+              [
+                "/agents/manifest.json",
+                "/agents/SHA256SUMS",
+                "/agents/guide.md",
+              ].includes(pathname)
+            ? "no-cache"
+            : pathname.startsWith("/assets/") ||
+                pathname.startsWith("/engine-assets/")
+              ? "public, max-age=31536000, immutable"
+              : "public, max-age=86400",
       );
       res.setHeader("Vary", "Accept-Encoding");
       res.setHeader("Content-Length", selected.size);
