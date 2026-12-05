@@ -21,6 +21,76 @@ type Output = Preview & {
 };
 const sizeLabel = (bytes: number) => `${bytes.toLocaleString("en-US")} bytes`;
 
+function FitMark({ ready }: { ready: boolean }) {
+  return (
+    <svg
+      className="fit-mark"
+      viewBox="0 0 280 120"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M24 20V9h13m206 0h13v11m0 80v11h-13m-206 0H24v-11"
+        stroke="#e1a286"
+        strokeWidth="2"
+      />
+      <g transform="rotate(-10 89 60)">
+        <rect
+          x="51"
+          y="24"
+          width="81"
+          height="76"
+          rx="6"
+          fill="#fff9ea"
+          stroke="#d1d8f0"
+          strokeWidth="2"
+        />
+        <rect x="58" y="31" width="67" height="48" rx="3" fill="#dbe2f5" />
+        <circle cx="106" cy="45" r="6" fill="#bb5939" />
+        <path d="m60 75 20-22 16 14 11-9 17 17Z" fill="#6479ad" />
+        <path d="M60 88h34" stroke="#7584a9" strokeWidth="2" />
+      </g>
+      <path
+        d="M137 59h24m-8-7 8 7-8 7"
+        stroke="#f2a168"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <g transform="rotate(8 192 61)">
+        <rect
+          x="169"
+          y="40"
+          width="59"
+          height="49"
+          rx="5"
+          fill="#fff9ea"
+          stroke="#d1d8f0"
+          strokeWidth="2"
+        />
+        <rect x="175" y="46" width="47" height="29" rx="2" fill="#dbe2f5" />
+        <path d="m176 73 14-15 10 9 8-6 13 12Z" fill="#6479ad" />
+        <path d="M175 81h21" stroke="#7584a9" strokeWidth="2" />
+      </g>
+      <circle
+        cx="219"
+        cy="86"
+        r="11"
+        fill="#b74c2b"
+        stroke="#fff9ea"
+        strokeWidth="2"
+      />
+      <path
+        d={ready ? "m214 86 4 4 6-8" : "M219 81v10m-5-5h10"}
+        stroke="#fff9ea"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function ImageFitTool() {
   const [file, setFile] = useState<File>();
   const [format, setFormat] = useState<ImageFormat>("jpeg");
@@ -218,11 +288,18 @@ export function ImageFitTool() {
                 aria-label="Photo comparison"
               >
                 <div className="image-fit-heading">
-                  <h1 id="image-fit-title" tabIndex={-1} ref={resultTitle}>
-                    Fit to Size.
-                  </h1>
-                  <span className="eyebrow">
-                    {output?.unchanged ? "ALREADY FITS" : "BEFORE & AFTER"}
+                  <div>
+                    <p className="fit-kicker">CROPOTTER / PHOTO TOOLS</p>
+                    <h1 id="image-fit-title" tabIndex={-1} ref={resultTitle}>
+                      Fit to Size.
+                    </h1>
+                  </div>
+                  <span className="fit-result-badge">
+                    {busy
+                      ? "PREPARING"
+                      : output?.unchanged
+                        ? "ALREADY FITS"
+                        : "BEFORE & AFTER"}
                   </span>
                 </div>
                 {before ? (
@@ -254,7 +331,9 @@ export function ImageFitTool() {
                   <div
                     className="image-fit-preview-placeholder"
                     aria-hidden="true"
-                  />
+                  >
+                    <FitMark ready={false} />
+                  </div>
                 )}
                 <div className="image-fit-footer">
                   <p className="image-fit-result" role="status">
@@ -295,19 +374,24 @@ export function ImageFitTool() {
             ) : (
               <div className="image-fit-stage image-fit-controls">
                 <div className="image-fit-heading">
-                  <h1 id="image-fit-title">Fit to Size.</h1>
+                  <div>
+                    <p className="fit-kicker">CROPOTTER / PHOTO TOOLS</p>
+                    <h1 id="image-fit-title">Fit to Size.</h1>
+                  </div>
                   <p className="image-fit-tagline">
-                    Compress or convert photos. Nothing is uploaded.
+                    Shrink a file or switch its format.
                   </p>
                 </div>
                 <form
+                  className="fit-setup"
                   onSubmit={(event) => {
                     event.preventDefault();
                     void convert();
                   }}
                 >
-                  <div
+                  <label
                     className="image-fit-pick"
+                    htmlFor="image-fit-file"
                     onDragOver={(event) => event.preventDefault()}
                     onDrop={(event) => {
                       event.preventDefault();
@@ -315,84 +399,106 @@ export function ImageFitTool() {
                       select(event.dataTransfer.files[0]);
                     }}
                   >
-                    <label htmlFor="image-fit-file">
-                      Choose or drop a photo
-                    </label>
+                    <FitMark ready={!!file} />
+                    <span className="fit-pick-copy">
+                      <span className="fit-pick-type">
+                        {file ? "SOURCE LOADED" : "01 / SOURCE PHOTO"}
+                      </span>
+                      <strong className="fit-pick-title" title={file?.name}>
+                        {file ? file.name : "Choose or drop a photo"}
+                      </strong>
+                      <span className="fit-pick-detail">
+                        {file
+                          ? `${sizeLabel(file.size)} · Tap to replace`
+                          : "JPG, PNG or WebP · up to 25 MB"}
+                      </span>
+                    </span>
                     <input
                       ref={input}
                       id="image-fit-file"
                       type="file"
+                      aria-label="Choose or drop a photo"
                       accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                       onChange={(event) =>
                         select(event.currentTarget.files?.[0])
                       }
                     />
-                    {file && (
-                      <span className="image-fit-filename" title={file.name}>
-                        {file.name}
+                  </label>
+                  <div className="fit-settings">
+                    <div className="fit-settings-heading">
+                      <span className="fit-kicker">02 / OUTPUT</span>
+                      <span className="fit-local">
+                        <Icon name="shield" size={14} /> On-device
                       </span>
-                    )}
-                  </div>
-                  <div className="image-fit-options">
-                    <label className="image-fit-field">
-                      Output format
-                      <select
-                        value={format}
-                        onChange={(event) => {
-                          resetResult();
-                          setFormat(event.target.value as ImageFormat);
-                        }}
-                      >
-                        {Object.entries(formats).map(([id, f]) => (
-                          <option key={id} value={id}>
-                            {f.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {limited && (
-                      <label className="image-fit-field">
-                        Maximum size (MB)
+                    </div>
+                    <div className="fit-option-group">
+                      <div className="image-fit-options">
+                        <label className="image-fit-field">
+                          Output format
+                          <select
+                            value={format}
+                            onChange={(event) => {
+                              resetResult();
+                              setFormat(event.target.value as ImageFormat);
+                            }}
+                          >
+                            {Object.entries(formats).map(([id, f]) => (
+                              <option key={id} value={id}>
+                                {f.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {limited && (
+                          <label className="image-fit-field">
+                            Maximum size (MB)
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              step="0.001"
+                              min="0.001"
+                              max="25"
+                              value={limit}
+                              onChange={(event) => {
+                                resetResult();
+                                setLimit(event.target.value);
+                              }}
+                              required
+                            />
+                          </label>
+                        )}
+                      </div>
+                      <label className="image-fit-toggle">
                         <input
-                          type="number"
-                          inputMode="decimal"
-                          step="0.001"
-                          min="0.001"
-                          max="25"
-                          value={limit}
+                          type="checkbox"
+                          checked={limited}
                           onChange={(event) => {
                             resetResult();
-                            setLimit(event.target.value);
+                            setLimited(event.target.checked);
                           }}
-                          required
                         />
+                        Fit under a file limit
                       </label>
-                    )}
+                      <p className="fit-mode-note">
+                        {limited
+                          ? "Already fits? Keep the original, without re-encoding."
+                          : "Convert formats without a size limit. The copy may be larger."}
+                      </p>
+                      {error && (
+                        <p role="alert" className="image-fit-error">
+                          {error}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      className="button primary image-fit-submit"
+                      type="submit"
+                      disabled={!file}
+                    >
+                      {limited ? "Make it fit" : "Convert photo"}{" "}
+                      <Icon name="arrow" size={18} />
+                    </button>
                   </div>
-                  <label className="image-fit-toggle">
-                    <input
-                      type="checkbox"
-                      checked={limited}
-                      onChange={(event) => {
-                        resetResult();
-                        setLimited(event.target.checked);
-                      }}
-                    />
-                    Fit under a file limit
-                  </label>
-                  {error && (
-                    <p role="alert" className="image-fit-error">
-                      {error}
-                    </p>
-                  )}
-                  <button
-                    className="button primary image-fit-submit"
-                    type="submit"
-                    disabled={!file}
-                  >
-                    {limited ? "Make it fit" : "Convert photo"}{" "}
-                    <Icon name="arrow" size={18} />
-                  </button>
                 </form>
               </div>
             )}
