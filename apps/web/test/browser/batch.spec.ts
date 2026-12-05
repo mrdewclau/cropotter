@@ -246,19 +246,23 @@ test("a multi-label PDF offers the current label and preserves full PDF export",
     await page.setViewportSize({ width, height });
     await expect(thisLabel).toBeInViewport({ ratio: 1 });
     await expect(full).toBeInViewport({ ratio: 1 });
-    expect(
-      await page
-        .locator("html, body, .app-workspace, .result-actions")
-        .evaluateAll((els) =>
-          Math.max(
-            ...els.map((el) =>
+
+    await expect
+      .poll(
+        async () =>
+          await page
+            .locator("html, body, .app-workspace, .result-actions")
+            .evaluateAll((els) =>
               Math.max(
-                el.scrollWidth - el.clientWidth,
-                el.scrollHeight - el.clientHeight,
+                ...els.map((el) =>
+                  Math.max(
+                    el.scrollWidth - el.clientWidth,
+                    el.scrollHeight - el.clientHeight,
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-    ).toBeLessThanOrEqual(1);
+      )
+      .toBeLessThanOrEqual(1);
   }
 });

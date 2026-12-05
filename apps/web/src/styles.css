@@ -3777,3 +3777,21 @@ summary:focus-visible,
   font-size: 12px;
   text-align: center;
 }
+@media (min-width: 761px) and (max-height: 700px) {
+  .result-workspace:has(.with-single-pdf) .result-actions {
+    gap: 6px;
+  }
+}
+@media (max-width: 380px) {
+  .preview-controls.with-single-pdf > button {
+    white-space: nowrap;
+    font-size: 10px;
+    gap: 4px;
+  }
+  .preview-controls.with-single-pdf > button svg {
+    width: 14px;
+  }
+  .preview-controls.with-single-pdf .label-pages .icon-button {
+    width: 32px;
+  }
+}
