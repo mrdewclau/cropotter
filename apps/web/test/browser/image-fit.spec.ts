@@ -285,3 +285,95 @@ test("Fit to Size keeps square, portrait and wide previews inside their slots", 
     ).toBeInViewport({ ratio: 1 });
   }
 });
+
+test("Fit to Size shares the actual photo in one tap and keeps Download", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "canShare", {
+      value: ({ files }: ShareData) => !!files?.[0]?.type.startsWith("image/"),
+    });
+    Object.defineProperty(navigator, "share", {
+      value: async ({ files }: ShareData) => {
+        const file = files?.[0];
+        document.body.dataset.shareName = file?.name;
+        document.body.dataset.shareSize = String(file?.size);
+        document.body.dataset.shareType = file?.type;
+        document.body.dataset.shareActivation = String(
+          navigator.userActivation?.isActive,
+        );
+        throw new DOMException("Dismissed", "AbortError");
+      },
+    });
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/fit/");
+  const original = await upload(page, "image/jpeg", 0.4);
+  await page.getByRole("button", { name: "Use original" }).click();
+  const share = page.getByRole("button", { name: "Save or Share" });
+  const download = page.getByRole("link", { name: "Download original" });
+  await expect(share).toBeInViewport({ ratio: 1 });
+  await expect(download).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("body")).not.toHaveAttribute(
+    "data-share-name",
+    /./,
+  );
+  await share.click();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-share-name",
+    "sample.jpg",
+  );
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-share-type",
+    "image/jpeg",
+  );
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-share-size",
+    String(original.length),
+  );
+  await expect(page.locator("body")).not.toHaveAttribute(
+    "data-share-activation",
+    "false",
+  );
+  await expect(page.getByRole("status")).toContainText(
+    "Original kept unchanged",
+  );
+  await page.getByRole("button", { name: "Edit settings" }).click();
+  await page.getByLabel("Fit under a file limit").uncheck();
+  await page.getByLabel("Output format").selectOption("png");
+  await page.getByRole("button", { name: "Convert photo" }).click();
+  await share.click();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-share-name",
+    "sample-cropotter.png",
+  );
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-share-type",
+    "image/png",
+  );
+  await expect(page.getByRole("link", { name: "Download PNG" })).toBeInViewport(
+    { ratio: 1 },
+  );
+  expect(
+    await page
+      .locator(".image-fit-workspace")
+      .evaluate((el) => el.scrollHeight - el.clientHeight),
+  ).toBeLessThanOrEqual(1);
+});
+
+test("Fit to Size keeps direct download when native sharing is unavailable", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "canShare", { value: () => false }),
+  );
+  await page.goto("/fit/");
+  await upload(page, "image/jpeg", 0.4);
+  await page.getByRole("button", { name: "Use original" }).click();
+  await expect(page.getByRole("button", { name: "Save or Share" })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("link", { name: "Download original" }),
+  ).toBeInViewport({ ratio: 1 });
+});
