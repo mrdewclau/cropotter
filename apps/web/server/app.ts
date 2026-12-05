@@ -271,7 +271,7 @@ export function createApp(options: AppOptions = {}) {
             : pathname === "/agents/"
               ? "/agents/index.html"
               : pathname === "/video/"
-                ? "/video/index.html"
+                ? "/index.html"
                 : pathname),
       );
       if (!file.startsWith(root + sep)) {
