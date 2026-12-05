@@ -7,6 +7,7 @@ import { PdfBackend } from "./pdf.js";
 import {
   hasRecommendationGeometry,
   readLabelLandmarks,
+  refineLinkedLabelBounds,
   suggestLabelCrop,
 } from "./recommendation.js";
 import type {
@@ -229,7 +230,13 @@ export async function analyzeDocument(
             options.signal,
           );
           const recommendedCrop = suggestLabelCrop(p, landmarks);
-          if (recommendedCrop) p.recommendedCrop = recommendedCrop;
+          if (recommendedCrop)
+            p.recommendedCrop = refineLinkedLabelBounds(
+              recommendedCrop,
+              p,
+              pixels,
+              preview.scale,
+            );
         } catch {
           // Optional evidence must not prevent manual review on an unreadable page.
           checkAbort(options.signal);

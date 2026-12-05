@@ -1,9 +1,11 @@
 import { checkAbort } from "./errors.js";
+import { gray } from "./pixels.js";
 import { contains } from "./geometry.js";
 import type {
   Candidate,
   CropRecommendation,
   PageAnalysis,
+  Raster,
   Rect,
 } from "./types.js";
 
@@ -119,6 +121,73 @@ export function suggestLabelCrop(
     candidateIds: [upper.id, lower.id],
     reason: "linked-tracking-section",
   };
+}
+
+// Candidate splits can inherit the full ink width of an unrelated instruction
+// banner. Re-measure the chosen label strip, with a small guard band to recover
+// glyphs at the original edge, while leaving the original candidates editable.
+export function refineLinkedLabelBounds(
+  recommendation: CropRecommendation,
+  page: Pick<PageAnalysis, "candidates" | "barcodes" | "widthPt" | "heightPt">,
+  raster: Raster,
+  scale: number,
+): CropRecommendation {
+  const r = recommendation.region;
+  const priorBottom = Math.max(
+    0,
+    ...page.candidates
+      .filter(
+        (c) => !recommendation.candidateIds.includes(c.id) && c.region.y < r.y,
+      )
+      .map((c) => c.region.y + c.region.height),
+  );
+  const topLimit = Math.max(0, priorBottom + 1);
+  const band = 8;
+  const x0 = Math.max(0, Math.floor((r.x - band) * scale));
+  const y0 = Math.max(0, Math.floor(Math.max(topLimit, r.y - band) * scale));
+  const x1 = Math.min(raster.width, Math.ceil((r.x + r.width + band) * scale));
+  const y1 = Math.min(
+    raster.height,
+    Math.ceil((r.y + r.height + band) * scale),
+  );
+  let left = x1,
+    right = -1,
+    top = y1,
+    bottom = -1;
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++)
+      if (gray(raster.data, (y * raster.width + x) * 4) < 248) {
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+  if (right < left || bottom < top) return recommendation;
+
+  const barcodes = page.barcodes.map((b) => b.bounds);
+  const x = Math.max(
+    0,
+    Math.min(left / scale, ...barcodes.map((b) => b.x)) - 8,
+  );
+  const y = Math.max(
+    topLimit,
+    Math.min(top / scale, ...barcodes.map((b) => b.y)) - 4,
+  );
+  const endX = Math.min(
+    page.widthPt,
+    Math.max((right + 1) / scale, ...barcodes.map((b) => b.x + b.width)) + 8,
+  );
+  const endY = Math.min(
+    page.heightPt,
+    Math.max((bottom + 1) / scale, ...barcodes.map((b) => b.y + b.height)) + 4,
+  );
+  const region = { x, y, width: endX - x, height: endY - y };
+  if (
+    region.height <= region.width ||
+    !barcodes.every((b) => contains(region, b))
+  )
+    return recommendation;
+  return { ...recommendation, region };
 }
 
 type TextChunk = {
