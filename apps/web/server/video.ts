@@ -32,6 +32,27 @@ export function canonicalVideo(value: string): URL {
     const p = u.pathname;
     if (
       [
+        "x.com",
+        "www.x.com",
+        "m.x.com",
+        "mobile.x.com",
+        "twitter.com",
+        "www.twitter.com",
+        "m.twitter.com",
+        "mobile.twitter.com",
+      ].includes(h)
+    ) {
+      const post =
+        /^\/(?:[a-z0-9_]{1,15}\/status|i\/web\/status|statuses)\/([1-9]\d{0,19})(?:\/video\/([1-4]))?\/?$/i.exec(
+          p,
+        );
+      if (post)
+        return new URL(
+          `https://x.com/i/status/${post[1]}${post[2] ? `/video/${post[2]}` : ""}`,
+        );
+    }
+    if (
+      [
         "youtube.com",
         "www.youtube.com",
         "m.youtube.com",
@@ -96,7 +117,7 @@ export function canonicalVideo(value: string): URL {
   throw new LinkError(
     400,
     "VIDEO_URL",
-    "Paste a public video link from YouTube, TikTok, Instagram or Facebook.",
+    "Paste a public video link from YouTube, Instagram, Facebook, TikTok or X.",
   );
 }
 
@@ -214,11 +235,21 @@ const suffixes = [
   "ibytedtos.com",
   "muscdn.com",
 ];
+const xVideoHosts = new Set([
+  "x.com",
+  "api.x.com",
+  "twitter.com",
+  "api.twitter.com",
+  "video.twimg.com",
+]);
 export function allowedVideoHost(host: string): boolean {
-  return suffixes.some((s) => host === s || host.endsWith("." + s));
+  return (
+    xVideoHosts.has(host) ||
+    suffixes.some((s) => host === s || host.endsWith("." + s))
+  );
 }
 
-async function proxy(max: number) {
+async function proxy(max: number, onlyX = false) {
   const sockets = new Set<Socket>();
   let received = 0;
   let closed = false;
@@ -243,7 +274,13 @@ async function proxy(max: number) {
     const client = stream as Socket;
     try {
       const host = /^([a-z0-9.-]+):443$/.exec(req.url ?? "")?.[1];
-      if (!host || !allowedVideoHost(host)) throw Error();
+      if (
+        !host ||
+        !(onlyX
+          ? xVideoHosts.has(host)
+          : allowedVideoHost(host) && !xVideoHosts.has(host))
+      )
+        throw Error();
       const addresses = await lookup(host, { all: true });
       if (
         closed ||
@@ -294,7 +331,8 @@ async function extract(
   onStage?: (stage: Stage, encodedPercent?: number) => void,
 ) {
   const video = await resolveSharedVideo(url, signal);
-  const gateway = await proxy(max);
+  const isX = video.hostname === "x.com";
+  const gateway = await proxy(max, isX);
   try {
     signal.throwIfAborted();
     await new Promise<void>((resolve, reject) => {
@@ -312,7 +350,9 @@ async function extract(
           "--js-runtimes",
           `node:${process.execPath}`,
           "--use-extractors",
-          "youtube,youtube:tab,instagram.*,facebook.*,tiktok.*",
+          isX
+            ? "twitter"
+            : "youtube,youtube:tab,instagram.*,facebook.*,tiktok.*",
           "--proxy",
           gateway.url,
           "--socket-timeout",
@@ -324,20 +364,32 @@ async function extract(
           "--match-filters",
           "!is_live & !was_live & duration <=? 600",
           "--format",
-          [
-            // Prefer compatible video and audio at a useful size. Fall back
-            // to the existing formats when the platform only supplies VP9.
-            "b[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][acodec~='^(mp4a|aac)'][height>=360][width>=360][height<=720]",
-            "b[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][acodec~='^(mp4a|aac)'][height>=360][width>=360][width<=720]",
-            "bv[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][height>=360][width>=360][height<=720]+ba[ext=m4a][protocol=https][acodec~='^(mp4a|aac)']",
-            "bv[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][height>=360][width>=360][width<=720]+ba[ext=m4a][protocol=https][acodec~='^(mp4a|aac)']",
-            "b[ext=mp4][protocol=https][height<=720]",
-            "b[ext=mp4][protocol=https][width<=720]",
-            "bv[ext=mp4][protocol=https][height<=720]+ba[ext=m4a][protocol=https]",
-            "bv[ext=mp4][protocol=https][width<=720]+ba[ext=m4a][protocol=https]",
-            "b[ext=mp4][protocol=m3u8_native][height<=720]",
-            "b[ext=mp4][protocol=m3u8_native][width<=720]",
-          ].join("/"),
+          (isX
+            ? [
+                // X's direct MP4 variants may not declare their codecs; probe the
+                // downloaded container. Prefer muxed video before split HLS.
+                "b[ext=mp4][protocol=https][height<=720]",
+                "b[ext=mp4][protocol=https][width<=720]",
+                "bv[ext=mp4][protocol^=m3u8][height<=720]+ba[ext=mp4][protocol^=m3u8]",
+                "bv[ext=mp4][protocol^=m3u8][width<=720]+ba[ext=mp4][protocol^=m3u8]",
+                "b[ext=mp4][protocol^=m3u8][height<=720]",
+                "b[ext=mp4][protocol^=m3u8][width<=720]",
+              ]
+            : [
+                // Prefer compatible video and audio at a useful size. Fall back
+                // to the existing formats when the platform only supplies VP9.
+                "b[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][acodec~='^(mp4a|aac)'][height>=360][width>=360][height<=720]",
+                "b[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][acodec~='^(mp4a|aac)'][height>=360][width>=360][width<=720]",
+                "bv[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][height>=360][width>=360][height<=720]+ba[ext=m4a][protocol=https][acodec~='^(mp4a|aac)']",
+                "bv[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][height>=360][width>=360][width<=720]+ba[ext=m4a][protocol=https][acodec~='^(mp4a|aac)']",
+                "b[ext=mp4][protocol=https][height<=720]",
+                "b[ext=mp4][protocol=https][width<=720]",
+                "bv[ext=mp4][protocol=https][height<=720]+ba[ext=m4a][protocol=https]",
+                "bv[ext=mp4][protocol=https][width<=720]+ba[ext=m4a][protocol=https]",
+                "b[ext=mp4][protocol=m3u8_native][height<=720]",
+                "b[ext=mp4][protocol=m3u8_native][width<=720]",
+              ]
+          ).join("/"),
           "--downloader",
           "m3u8:native",
           "--merge-output-format",

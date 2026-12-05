@@ -7,7 +7,7 @@ import {
   waitForVideo,
 } from "./video-recovery.js";
 
-const SOURCES = ["YouTube", "Instagram", "Facebook", "TikTok"];
+const SOURCES = ["YouTube", "Instagram", "Facebook", "TikTok", "X"];
 const PHASES = ["checking", "fetching", "preparing"] as const;
 const PHASE_COPY = {
   checking: [
@@ -659,7 +659,10 @@ export function VideoTool() {
                         </>
                       ) : (
                         <>
-                          <VideoShare key={result.job} url={result.job + "/preview"} />
+                          <VideoShare
+                            key={result.job}
+                            url={result.job + "/preview"}
+                          />
                           <a
                             className="button secondary"
                             href={result.href}
@@ -735,8 +738,8 @@ export function VideoTool() {
         </h2>
         {details === "help" ? (
           <p>
-            Paste a public video link from YouTube, Instagram, Facebook or
-            TikTok. This is a beta: some public posts may still be unavailable.
+            Paste a public video link from YouTube, Instagram, Facebook, TikTok
+            or X. This is a beta: some public posts may still be unavailable.
             Private posts, livestreams and playlists aren’t supported.
           </p>
         ) : (

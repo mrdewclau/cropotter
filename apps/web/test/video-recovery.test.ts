@@ -34,3 +34,9 @@ it("uses the server retry delay within a sane range", () => {
   ] as const)
     expect(retryDelaySeconds(value)).toBe(seconds);
 });
+
+it("accepts a scheme-less X post inside copied text", () => {
+  expect(videoUrlFromPaste("Look: x.com/user/status/123/video/1?s=20.")).toBe(
+    "https://x.com/user/status/123/video/1?s=20",
+  );
+});

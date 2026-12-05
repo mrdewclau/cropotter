@@ -1,5 +1,9 @@
 # Pick up CropOtter here
 
+## Public X videos
+
+Video Downloader accepts direct X and Twitter post links. See [scope and verification](docs/x-video.md).
+
 ## Original iPhone photos
 
 Fit to Size accepts still HEIC on browsers with a native decoder. See [compatibility and verification](docs/fit-heic.md).
