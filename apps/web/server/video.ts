@@ -331,10 +331,10 @@ async function extract(
           [
             // Prefer compatible video and audio at a useful size. Fall back
             // to the existing formats when the platform only supplies VP9.
-            "b[ext=mp4][protocol=https][vcodec^=avc1][acodec^=mp4a][height>=360][width>=360][height<=720]",
-            "b[ext=mp4][protocol=https][vcodec^=avc1][acodec^=mp4a][height>=360][width>=360][width<=720]",
-            "bv[ext=mp4][protocol=https][vcodec^=avc1][height>=360][width>=360][height<=720]+ba[ext=m4a][protocol=https][acodec^=mp4a]",
-            "bv[ext=mp4][protocol=https][vcodec^=avc1][height>=360][width>=360][width<=720]+ba[ext=m4a][protocol=https][acodec^=mp4a]",
+            "b[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][acodec~='^(mp4a|aac)'][height>=360][width>=360][height<=720]",
+            "b[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][acodec~='^(mp4a|aac)'][height>=360][width>=360][width<=720]",
+            "bv[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][height>=360][width>=360][height<=720]+ba[ext=m4a][protocol=https][acodec~='^(mp4a|aac)']",
+            "bv[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][height>=360][width>=360][width<=720]+ba[ext=m4a][protocol=https][acodec~='^(mp4a|aac)']",
             "b[ext=mp4][protocol=https][height<=720]",
             "b[ext=mp4][protocol=https][width<=720]",
             "bv[ext=mp4][protocol=https][height<=720]+ba[ext=m4a][protocol=https]",
