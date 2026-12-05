@@ -338,7 +338,7 @@ test("expired video hides the old file action and reopens the same link", async 
   expect(posts).toBe(2);
 });
 
-test("file-aware share prepares only on demand and opens without leaving the player", async ({
+test("file-aware share prepares once and opens on the first tap without leaving the player", async ({
   page,
 }) => {
   const job = "**/api/video-jobs/" + "a".repeat(48);
@@ -351,6 +351,12 @@ test("file-aware share prepares only on demand and opens without leaving the pla
       configurable: true,
       value: async ({ files }: ShareData) => {
         const saved = files?.[0];
+        document.body.dataset.shareCount = String(
+          Number(document.body.dataset.shareCount ?? "0") + 1,
+        );
+        document.body.dataset.shareActivation = String(
+          navigator.userActivation?.isActive ?? true,
+        );
         document.body.dataset.share = saved
           ? [saved.name, saved.type, saved.size].join(":")
           : "missing";
@@ -364,9 +370,16 @@ test("file-aware share prepares only on demand and opens without leaving the pla
   );
   await page.route(job, (route) => route.fulfill({ json: { state: "ready" } }));
   let fileRequests = 0;
-  await page.route(job + "/preview", (route) => {
-    if (route.request().resourceType() === "fetch") fileRequests++;
-    return route.fulfill({
+  let release: () => void = () => {};
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(job + "/preview", async (route) => {
+    if (route.request().resourceType() === "fetch") {
+      fileRequests++;
+      await hold;
+    }
+    await route.fulfill({
       path: "apps/web/public/share/cropotter-preview-v1.mp4",
       contentType: "video/mp4",
     });
@@ -375,14 +388,16 @@ test("file-aware share prepares only on demand and opens without leaving the pla
   await page.getByLabel("Video link").fill("https://youtu.be/BaW_jenozKc");
   await page.getByRole("button", { name: "Open video" }).click();
   const share = page.getByRole("button", { name: "Save or Share" });
-  await expect(share).toBeVisible();
-  expect(fileRequests).toBe(0);
-  await share.click();
-  const open = page.getByRole("button", { name: "Open share menu" });
-  await expect(open).toBeVisible();
-  expect(fileRequests).toBe(1);
+  await expect(page.getByText("Getting Save or Share ready…")).toBeVisible();
+  await expect(share).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Download MP4" })).toBeVisible();
+  await expect(page.getByLabel("Video player")).toBeVisible();
+  await expect.poll(() => fileRequests).toBe(1);
   await expect(page.locator("body")).not.toHaveAttribute("data-share", /./);
-  await open.click();
+  release();
+  await expect(share).toBeVisible();
+  await expect(page.locator("body")).not.toHaveAttribute("data-share", /./);
+  await share.click();
   await expect(page.locator("body")).toHaveAttribute(
     "data-share",
     /^cropotter-video\.mp4:video\/mp4:[1-9]\d*$/,
@@ -390,8 +405,15 @@ test("file-aware share prepares only on demand and opens without leaving the pla
   await expect(page).toHaveURL(/\/video\/$/);
   await expect(page.getByLabel("Video player")).toBeVisible();
   await expect(page.getByRole("link", { name: "Download MP4" })).toBeVisible();
-  await expect(open).toBeVisible();
+  await expect(share).toBeVisible();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-share-activation",
+    "true",
+  );
   await expect(page.locator(".video-share-status")).toBeEmpty();
+  await share.click();
+  await expect(page.locator("body")).toHaveAttribute("data-share-count", "2");
+  expect(fileRequests).toBe(1);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -410,6 +432,115 @@ test("browsers without file sharing keep the normal download", async ({
     route.fulfill({ status: 202, json: { id: "b".repeat(48) } }),
   );
   await page.route(job, (route) => route.fulfill({ json: { state: "ready" } }));
+  let fileRequests = 0;
+  await page.route(job + "/preview", (route) => {
+    if (route.request().resourceType() === "fetch") fileRequests++;
+    return route.fulfill({
+      path: "apps/web/public/share/cropotter-preview-v1.mp4",
+      contentType: "video/mp4",
+    });
+  });
+  await page.goto("/video/");
+  await page.getByLabel("Video link").fill("https://youtu.be/BaW_jenozKc");
+  await page.getByRole("button", { name: "Open video" }).click();
+  await expect(page.getByRole("link", { name: "Download MP4" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save or Share" })).toHaveCount(
+    0,
+  );
+  expect(fileRequests).toBe(0);
+});
+
+test("Save Data suppresses pre-staging and retains the direct download", async ({
+  page,
+}) => {
+  const job = "**/api/video-jobs/" + "c".repeat(48);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", { value: async () => {} });
+    Object.defineProperty(navigator, "canShare", { value: () => true });
+    Object.defineProperty(navigator, "connection", {
+      value: { saveData: true },
+    });
+  });
+  await page.route("**/api/video-jobs", (route) =>
+    route.fulfill({ status: 202, json: { id: "c".repeat(48) } }),
+  );
+  await page.route(job, (route) => route.fulfill({ json: { state: "ready" } }));
+  let fileRequests = 0;
+  await page.route(job + "/preview", (route) => {
+    if (route.request().resourceType() === "fetch") fileRequests++;
+    return route.fulfill({
+      path: "apps/web/public/share/cropotter-preview-v1.mp4",
+      contentType: "video/mp4",
+    });
+  });
+  await page.goto("/video/");
+  await page.getByLabel("Video link").fill("https://youtu.be/BaW_jenozKc");
+  await page.getByRole("button", { name: "Open video" }).click();
+  await expect(
+    page.getByText("Data Saver is on. Use Download MP4 to save a copy."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save or Share" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("link", { name: "Download MP4" })).toBeVisible();
+  expect(fileRequests).toBe(0);
+});
+
+test("failed pre-staging still leaves playback and download available", async ({
+  page,
+}) => {
+  const job = "**/api/video-jobs/" + "d".repeat(48);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", { value: async () => {} });
+    Object.defineProperty(navigator, "canShare", { value: () => true });
+  });
+  await page.route("**/api/video-jobs", (route) =>
+    route.fulfill({ status: 202, json: { id: "d".repeat(48) } }),
+  );
+  await page.route(job, (route) => route.fulfill({ json: { state: "ready" } }));
+  await page.route(job + "/preview", (route) =>
+    route.request().resourceType() === "fetch"
+      ? route.fulfill({ status: 500 })
+      : route.fulfill({
+          path: "apps/web/public/share/cropotter-preview-v1.mp4",
+          contentType: "video/mp4",
+        }),
+  );
+  await page.goto("/video/");
+  await page.getByLabel("Video link").fill("https://youtu.be/BaW_jenozKc");
+  await page.getByRole("button", { name: "Open video" }).click();
+  await expect(
+    page.getByText("Couldn’t prepare this video. Try Download MP4."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save or Share" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByLabel("Video player")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download MP4" })).toBeVisible();
+});
+
+test("opening a new link aborts the old share buffer", async ({ page }) => {
+  const job = "**/api/video-jobs/" + "e".repeat(48);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", { value: async () => {} });
+    Object.defineProperty(navigator, "canShare", { value: () => true });
+    const originalFetch = window.fetch;
+    window.fetch = (input, init) => {
+      if (typeof input !== "string" || !input.endsWith("/preview"))
+        return originalFetch(input, init);
+      document.body.dataset.stage = "started";
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          document.body.dataset.stage = "aborted";
+          reject(new DOMException("Canceled", "AbortError"));
+        });
+      });
+    };
+  });
+  await page.route("**/api/video-jobs", (route) =>
+    route.fulfill({ status: 202, json: { id: "e".repeat(48) } }),
+  );
+  await page.route(job, (route) => route.fulfill({ json: { state: "ready" } }));
   await page.route(job + "/preview", (route) =>
     route.fulfill({
       path: "apps/web/public/share/cropotter-preview-v1.mp4",
@@ -419,10 +550,13 @@ test("browsers without file sharing keep the normal download", async ({
   await page.goto("/video/");
   await page.getByLabel("Video link").fill("https://youtu.be/BaW_jenozKc");
   await page.getByRole("button", { name: "Open video" }).click();
-  await expect(page.getByRole("link", { name: "Download MP4" })).toBeVisible();
+  await expect(page.locator("body")).toHaveAttribute("data-stage", "started");
+  await page.getByRole("button", { name: "New link" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-stage", "aborted");
   await expect(page.getByRole("button", { name: "Save or Share" })).toHaveCount(
     0,
   );
+  await expect(page.getByLabel("Video link")).toBeFocused();
 });
 
 test("More opens both tools without shifting or scrolling the workspace", async ({

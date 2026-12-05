@@ -423,3 +423,27 @@
   line-height: 1.25;
   margin-top: 2px;
 }
+
+@media (max-width: 580px) {
+  .image-fit-actions.has-share {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .image-fit-actions .image-fit-share {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .image-fit-actions.has-share .button {
+    padding-inline: 5px;
+    font-size: 0.78rem;
+    gap: 5px;
+  }
+}
+@media (max-width: 355px) {
+  .image-fit-actions.has-share .image-fit-download svg {
+    display: none;
+  }
+  .image-fit-actions.has-share .image-fit-download {
+    white-space: nowrap;
+  }
+}

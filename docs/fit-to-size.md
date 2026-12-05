@@ -26,3 +26,8 @@ appear in place. A same-format original that already fits is offered unchanged
 (including its metadata). With a limit enabled, a converted copy cannot exceed
 either the entered cap or the original's size. Explicit uncapped conversions
 can grow, and the result shows the difference in bytes.
+
+On browsers that can share the resulting file, **Save or Share** opens the
+system share sheet on the first tap. The finished photo is already on the
+device, so this action doesn't wait for an upload, encode, or download.
+The direct download remains available, including on unsupported browsers.

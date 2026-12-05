@@ -23,6 +23,7 @@ type Output = Preview & {
   filename: string;
   format: ImageFormat;
   unchanged?: boolean;
+  shareFile: File;
 };
 const sizeLabel = (bytes: number) => `${bytes.toLocaleString("en-US")} bytes`;
 
@@ -106,6 +107,9 @@ export function ImageFitTool() {
   const [output, setOutput] = useState<Output>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [shareNotice, setShareNotice] = useState("");
+  const sharing = useRef(false);
+  const shareButton = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const download = useRef<HTMLAnchorElement>(null);
   const resultTitle = useRef<HTMLHeadingElement>(null);
@@ -124,10 +128,25 @@ export function ImageFitTool() {
   const capLabel =
     currentCap === undefined ? "" : `${currentCap / 1_000_000} MB`;
 
+  let canShare = false;
+  if (
+    output &&
+    typeof navigator.share === "function" &&
+    typeof navigator.canShare === "function"
+  ) {
+    try {
+      canShare = navigator.canShare({ files: [output.shareFile] });
+    } catch {
+      /* Download remains available. */
+    }
+  }
   useEffect(() => {
     if (busy) resultTitle.current?.focus({ preventScroll: true });
-    if (output) download.current?.focus({ preventScroll: true });
-  }, [busy, output]);
+    if (output)
+      (canShare ? shareButton : download).current?.focus({
+        preventScroll: true,
+      });
+  }, [busy, output, canShare]);
   const work = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -190,6 +209,23 @@ export function ImageFitTool() {
     setBusy(false);
     setOutput(undefined);
     setError("");
+    setShareNotice("");
+  }
+
+  async function shareOutput() {
+    if (!output || !canShare || sharing.current) return;
+    sharing.current = true;
+    setShareNotice("");
+    try {
+      await navigator.share({ files: [output.shareFile] });
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError"))
+        setShareNotice(
+          "Couldn’t open the share menu. Download is still available.",
+        );
+    } finally {
+      sharing.current = false;
+    }
   }
 
   function select(next?: File) {
@@ -234,6 +270,13 @@ export function ImageFitTool() {
           height: image.naturalHeight,
           format,
           filename: file.name,
+          shareFile:
+            file.type === formats[format].mime
+              ? file
+              : new File([file], file.name, {
+                  type: formats[format].mime,
+                  lastModified: file.lastModified,
+                }),
           unchanged: true,
         });
         return;
@@ -264,13 +307,18 @@ export function ImageFitTool() {
           .replace(/\.[^.]*$/, "")
           .replace(/[^a-zA-Z0-9._ -]+/g, "-")
           .slice(0, 100) || "photo";
+      const filename = `${stem}-cropotter.${formats[format].extension}`;
+      const shareFile = new File([result.blob], filename, {
+        type: formats[format].mime,
+      });
       setOutput({
-        url: URL.createObjectURL(result.blob),
+        url: URL.createObjectURL(shareFile),
         bytes: result.blob.size,
         width: result.width,
         height: result.height,
         format,
-        filename: `${stem}-cropotter.${formats[format].extension}`,
+        filename,
+        shareFile,
       });
     } catch (error) {
       if (!controller.signal.aborted)
@@ -376,17 +424,20 @@ export function ImageFitTool() {
                 )}
                 <div className="image-fit-footer">
                   <p className="image-fit-result" role="status">
-                    {busy
-                      ? "Preparing your photo on this device…"
-                      : output?.unchanged
-                        ? "No compression needed. Original kept unchanged."
-                        : output && before
-                          ? output.bytes === before.bytes
-                            ? "Same file size. Original unchanged."
-                            : `${sizeLabel(Math.abs(output.bytes - before.bytes))} ${output.bytes < before.bytes ? "smaller" : "larger"}. Original unchanged.`
-                          : ""}
+                    {shareNotice ||
+                      (busy
+                        ? "Preparing your photo on this device…"
+                        : output?.unchanged
+                          ? "No compression needed. Original kept unchanged."
+                          : output && before
+                            ? output.bytes === before.bytes
+                              ? "Same file size. Original unchanged."
+                              : `${sizeLabel(Math.abs(output.bytes - before.bytes))} ${output.bytes < before.bytes ? "smaller" : "larger"}. Original unchanged.`
+                            : "")}
                   </p>
-                  <div className="image-fit-actions">
+                  <div
+                    className={`image-fit-actions${canShare ? " has-share" : ""}`}
+                  >
                     <button
                       type="button"
                       className="button secondary"
@@ -394,10 +445,20 @@ export function ImageFitTool() {
                     >
                       {busy ? "Cancel" : "Edit settings"}
                     </button>
+                    {output && canShare && (
+                      <button
+                        ref={shareButton}
+                        type="button"
+                        className="button primary image-fit-share"
+                        onClick={() => void shareOutput()}
+                      >
+                        Save or Share <Icon name="share" size={18} />
+                      </button>
+                    )}
                     {output && (
                       <a
                         ref={download}
-                        className="button primary"
+                        className={`button image-fit-download ${canShare ? "secondary" : "primary"}`}
                         href={output.url}
                         download={output.filename}
                       >

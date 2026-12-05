@@ -36,10 +36,12 @@ Transient polling failures keep the existing video ticket and back off while sho
 
 ### Save from the preview on mobile
 
-On browsers that support sharing MP4 files, **Save or Share** prepares a local
-copy directly from the existing preview. **Open share menu** is a second tap
-because browsers require a fresh gesture to open their native share chooser.
-Save targets are supplied by the device; dismissing the chooser leaves the
-video page in place. **Download MP4** is still available for unsupported
-browsers and files above the 50 MB share-copy limit. The normal download
-limit is unchanged, and the share copy is not fetched automatically.
+On browsers that support sharing MP4 files, CropOtter prepares a local
+share copy in the background after the player is ready, unless the browser
+reports a preference to reduce data use. Preparing that copy does not open a
+system dialog and is separate from playing the video. Once the copy is ready,
+one tap on **Save or Share** opens the native share sheet without leaving the
+player. The device provides its save destinations. **Download MP4** is still
+available, including when sharing is unsupported, data saving is enabled,
+preparation fails, or the file exceeds the 50 MB limit for the share copy.
+The normal download limit is unchanged.
