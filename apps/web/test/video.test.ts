@@ -39,7 +39,7 @@ describe("video URL scope", () => {
 
 import { createVideoRoute } from "../server/video.js";
 import { createServer } from "node:http";
-import { writeFile, stat } from "node:fs/promises";
+import { writeFile, stat, open } from "node:fs/promises";
 import { join } from "node:path";
 import { once } from "node:events";
 
@@ -54,7 +54,7 @@ it("serves a bounded MP4 and removes its private work directory", async () => {
   await once(server, "listening");
   try {
     const { port } = server.address() as { port: number };
-    const endpoint = `http://127.0.0.1:${port}`;
+    const endpoint = `http://127.0.0.1:${port}/api/video`;
     const res = await fetch(endpoint, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -87,6 +87,54 @@ it("serves a bounded MP4 and removes its private work directory", async () => {
       body: '{"url":"https://youtu.be/BaW_jenozKc"}',
     });
     expect(limited.status).toBe(429);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+it("prepares a 96 MB MP4 and serves seekable bytes without a large JSON payload", async () => {
+  const route = createVideoRoute(true, false, async (_url, dir) => {
+    const h = await open(join(dir, "video.mp4"), "w");
+    try {
+      await h.write(Buffer.from("1234ftypisom0000"));
+      await h.truncate(96_000_000);
+      await h.write(Buffer.from("tail"), 0, 4, 95_999_996);
+    } finally {
+      await h.close();
+    }
+  });
+  const server = createServer(route).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const { port } = server.address() as { port: number };
+    const endpoint = `http://127.0.0.1:${port}/api/video-jobs`;
+    const init = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: '{"url":"https://youtu.be/BaW_jenozKc"}',
+    });
+    expect(init.status).toBe(202);
+    const { id } = await init.json();
+    expect(id).toMatch(/^[a-f0-9]{48}$/);
+    const job = `${endpoint}/${id}`;
+    await expect
+      .poll(async () => (await (await fetch(job)).json()).state)
+      .toBe("ready");
+    const head = await fetch(job + "/file", { method: "HEAD" });
+    expect(head.headers.get("content-length")).toBe("96000000");
+    const last = await fetch(job + "/file", { headers: { range: "bytes=-4" } });
+    expect(last.status).toBe(206);
+    expect(last.headers.get("content-range")).toBe(
+      "bytes 95999996-95999999/96000000",
+    );
+    expect(await last.text()).toBe("tail");
+    const bad = await fetch(job + "/file", {
+      headers: { range: "bytes=96000000-" },
+    });
+    expect(bad.status).toBe(416);
+    await fetch(job, { method: "DELETE" });
+    expect((await fetch(job)).status).toBe(404);
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));

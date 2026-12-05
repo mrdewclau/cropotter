@@ -7,5 +7,6 @@ services:
     environment:
       CROPOTTER_VIDEO_ENABLED: "1"
       CROPOTTER_VIDEO_TMP: /video-tmp
+    mem_limit: 896m
     tmpfs:
-      - /video-tmp:size=64m,mode=1777
+      - /video-tmp:size=416m,mode=1777

@@ -11,7 +11,7 @@ type Result = {
 export function VideoTool() {
   const [result, setResult] = useState<Result>({ kind: "idle" });
   const request = useRef<AbortController | null>(null);
-  const objectUrl = useRef<string | null>(null);
+  const activeJob = useRef<string | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [details, setDetails] = useState<"help" | "privacy">("help");
 
@@ -19,7 +19,11 @@ export function VideoTool() {
     document.title = "Video Downloader | CropOtter";
     return () => {
       request.current?.abort();
-      if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+      if (activeJob.current)
+        void fetch(activeJob.current, {
+          method: "DELETE",
+          keepalive: true,
+        }).catch(() => undefined);
     };
   }, []);
 
@@ -36,37 +40,63 @@ export function VideoTool() {
     ).trim();
     const controller = new AbortController();
     request.current = controller;
-    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
-    objectUrl.current = null;
+    activeJob.current = null;
     setResult({ kind: "working", message: "Preparing your MP4…" });
     try {
-      const response = await fetch("/api/video", {
+      const response = await fetch("/api/video-jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url }),
         signal: controller.signal,
       });
-      if (!response.ok) {
-        const problem = await response.json().catch(() => ({}));
+      const initial = await response.json().catch(() => ({}));
+      if (
+        !response.ok ||
+        typeof initial.id !== "string" ||
+        !/^[a-f0-9]{48}$/.test(initial.id)
+      )
         throw new Error(
-          typeof problem.message === "string"
-            ? problem.message
+          typeof initial.message === "string"
+            ? initial.message
             : "Couldn't download this video.",
         );
+      const job = "/api/video-jobs/" + initial.id;
+      activeJob.current = job;
+      const deadline = Date.now() + 155_000;
+      for (;;) {
+        controller.signal.throwIfAborted();
+        const status = await fetch(job, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        const result = await status.json().catch(() => ({}));
+        if (status.ok && result.state === "ready") break;
+        if (!status.ok || result.state !== "preparing")
+          throw new Error(
+            typeof result.message === "string"
+              ? result.message
+              : "Couldn't download this video.",
+          );
+        if (Date.now() >= deadline)
+          throw new Error(
+            "This video took too long. Try a shorter public video.",
+          );
+        await new Promise<void>((resolve) => setTimeout(resolve, 1200));
       }
-      if (!response.headers.get("Content-Type")?.startsWith("video/mp4"))
-        throw new Error("No MP4 was returned.");
-      const blob = await response.blob();
       controller.signal.throwIfAborted();
-      const href = URL.createObjectURL(blob);
-      objectUrl.current = href;
+      const href = job + "/file";
       const link = document.createElement("a");
       link.href = href;
       link.download = "cropotter-video.mp4";
+      link.referrerPolicy = "no-referrer";
       document.body.append(link);
       link.click();
       link.remove();
-      setResult({ kind: "ready", message: "MP4 ready.", href });
+      setResult({
+        kind: "ready",
+        message: "MP4 ready. Save again if needed.",
+        href,
+      });
     } catch (error) {
       setResult({
         kind: controller.signal.aborted ? "idle" : "error",
@@ -77,6 +107,12 @@ export function VideoTool() {
             : "Couldn't download this video.",
       });
     } finally {
+      if (controller.signal.aborted && activeJob.current)
+        void fetch(activeJob.current, {
+          method: "DELETE",
+          keepalive: true,
+        }).catch(() => undefined);
+      activeJob.current = null;
       request.current = null;
     }
   }
@@ -197,7 +233,7 @@ export function VideoTool() {
                   </form>
                 </div>
                 <p className="video-limits" id="video-limits">
-                  Public links only · Up to 10 minutes and 24 MB · Only save
+                  Public links only · Up to 10 minutes and 100 MB · Only save
                   videos you have permission to download.
                 </p>
               </section>
