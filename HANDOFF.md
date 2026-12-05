@@ -10,6 +10,8 @@ A returning idle tab offers **Update ready** when it sees a different deployed b
 
 ## Suggested crops — 2026-12-04
 
+For linked eVS sections, the suggested frame is measured around the visible label and barcode bounds rather than inheriting the width of a wider instruction banner. The frame retains a small safety border and stays editable; manual crops and exact 4 × 6 fitting are unchanged.
+
 The live crop editor pre-fills one editable suggestion for confidently linked eVS tracking strips and leaves ambiguous pages in manual review. The original boxes are one tap away. See [deployment, regression tests and rollback](docs/deployment-2026-12-04-suggested-crop.md).
 
 ## Crop selection release — 2026-12-04
