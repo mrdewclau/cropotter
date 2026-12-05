@@ -140,3 +140,31 @@ it("prepares a 96 MB MP4 and serves seekable bytes without a large JSON payload"
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+import { inspectVideoProbe } from "../server/video.js";
+it("distinguishes VP9-in-MP4 from Apple-friendly picture and audio", () => {
+  const data = {
+    format: { duration: "15.51" },
+    streams: [
+      { codec_type: "video", codec_name: "vp9", pix_fmt: "yuv420p" },
+      { codec_type: "audio", codec_name: "aac" },
+    ],
+  };
+  expect(inspectVideoProbe(JSON.stringify(data))).toMatchObject({
+    videoCompatible: false,
+    audioCompatible: true,
+    hasAudio: true,
+  });
+  data.streams[0].codec_name = "h264";
+  expect(inspectVideoProbe(JSON.stringify(data))).toMatchObject({
+    videoCompatible: true,
+    audioCompatible: true,
+    hasAudio: true,
+  });
+  expect(() =>
+    inspectVideoProbe(JSON.stringify({ ...data, streams: [data.streams[1]] })),
+  ).toThrow(/video track/);
+  expect(() =>
+    inspectVideoProbe(JSON.stringify({ ...data, format: { duration: "601" } })),
+  ).toThrow(/10-minute/);
+});

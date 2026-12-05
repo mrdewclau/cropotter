@@ -3,7 +3,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { lookup } from "node:dns/promises";
 import { createReadStream } from "node:fs";
-import { mkdtemp, open, readdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, open, readdir, rename, rm, stat } from "node:fs/promises";
 import {
   createServer,
   type IncomingMessage,
@@ -301,7 +301,7 @@ async function extract(
     gateway.close();
   }
   const output = await verifyOutput(dir, max);
-  await verifyVideoDuration(output.file, signal);
+  await normalizeVideo(output.file, dir, max, signal);
 }
 
 type Ready = { file: string; size: number };
@@ -318,39 +318,30 @@ type Job = {
   timer?: ReturnType<typeof setTimeout>;
 };
 
-export async function verifyVideoDuration(file: string, signal: AbortSignal) {
-  let duration: number;
-  try {
-    const { stdout } = await runFile(
-      "ffprobe",
-      [
-        "-v",
-        "error",
-        "-protocol_whitelist",
-        "file,pipe",
-        "-enable_drefs",
-        "0",
-        "-use_absolute_path",
-        "0",
-        "-f",
-        "mov",
-        "-show_entries",
-        "format=duration",
-        "-of",
-        "default=noprint_wrappers=1:nokey=1",
-        file,
-      ],
-      { signal, timeout: 8000, maxBuffer: 16384 },
-    );
-    duration = Number(stdout.trim());
-  } catch {
-    signal.throwIfAborted();
-    throw new LinkError(
-      422,
-      "VIDEO_DURATION_UNKNOWN",
-      "Couldn't verify the runtime of this video.",
-    );
-  }
+type Track = {
+  codec_type?: string;
+  codec_name?: string;
+  pix_fmt?: string;
+  disposition?: { attached_pic?: number };
+};
+
+const SAFE_MP4_PROBE = [
+  "-protocol_whitelist",
+  "file,pipe",
+  "-enable_drefs",
+  "0",
+  "-use_absolute_path",
+  "0",
+  "-f",
+  "mov",
+];
+
+export function inspectVideoProbe(stdout: string) {
+  const data = JSON.parse(stdout) as {
+    format?: { duration?: string };
+    streams?: Track[];
+  };
+  const duration = Number(data.format?.duration);
   if (!Number.isFinite(duration) || duration <= 0)
     throw new LinkError(
       422,
@@ -363,6 +354,159 @@ export async function verifyVideoDuration(file: string, signal: AbortSignal) {
       "VIDEO_DURATION_LIMIT",
       "This video is longer than the 10-minute limit.",
     );
+  const tracks = data.streams ?? [];
+  const video = tracks.find(
+    (t) => t.codec_type === "video" && !t.disposition?.attached_pic,
+  );
+  const audio = tracks.find((t) => t.codec_type === "audio");
+  if (!video)
+    throw new LinkError(
+      422,
+      "VIDEO_TRACK_MISSING",
+      "This link didn’t return a video track.",
+    );
+  return {
+    duration,
+    videoCompatible: video.codec_name === "h264" && video.pix_fmt === "yuv420p",
+    audioCompatible: !audio || audio.codec_name === "aac",
+    hasAudio: !!audio,
+  };
+}
+
+async function probeVideo(file: string, signal: AbortSignal) {
+  let stdout: string;
+  try {
+    ({ stdout } = await runFile(
+      "ffprobe",
+      [
+        "-v",
+        "error",
+        ...SAFE_MP4_PROBE,
+        "-show_entries",
+        "format=duration:stream=codec_type,codec_name,pix_fmt:stream_disposition=attached_pic",
+        "-of",
+        "json",
+        file,
+      ],
+      { signal, timeout: 8000, maxBuffer: 16384 },
+    ));
+  } catch {
+    signal.throwIfAborted();
+    throw new LinkError(
+      422,
+      "VIDEO_DURATION_UNKNOWN",
+      "Couldn't verify the tracks or runtime of this video.",
+    );
+  }
+  return inspectVideoProbe(stdout);
+}
+
+async function normalizeVideo(
+  file: string,
+  dir: string,
+  max: number,
+  signal: AbortSignal,
+) {
+  const input = await probeVideo(file, signal);
+  if (input.videoCompatible && input.audioCompatible) return;
+  const compatible = join(dir, "compatible.mp4");
+  const target = Math.max(
+    100,
+    Math.min(
+      4800,
+      Math.floor((max * 8 * 0.88) / (input.duration * 1000)) -
+        (input.hasAudio ? 128 : 0),
+    ),
+  );
+  try {
+    await runFile(
+      "ffmpeg",
+      [
+        "-nostdin",
+        "-v",
+        "error",
+        "-threads",
+        "1",
+        ...SAFE_MP4_PROBE,
+        "-i",
+        file,
+        "-map",
+        "0:V:0",
+        "-map",
+        "0:a:0?",
+        "-sn",
+        "-dn",
+        "-map_metadata",
+        "-1",
+        "-map_chapters",
+        "-1",
+        ...(input.videoCompatible
+          ? ["-c:v", "copy"]
+          : [
+              "-c:v",
+              "libx264",
+              "-preset",
+              "veryfast",
+              "-crf",
+              "22",
+              "-profile:v",
+              "high",
+              "-pix_fmt",
+              "yuv420p",
+              "-filter_threads",
+              "1",
+              "-threads:v",
+              "1",
+              "-vf",
+              "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+              "-maxrate",
+              `${target}k`,
+              "-bufsize",
+              `${target * 2}k`,
+            ]),
+        ...(input.audioCompatible
+          ? ["-c:a", "copy"]
+          : ["-c:a", "aac", "-b:a", "128k", "-ac", "2"]),
+        "-tag:v",
+        "avc1",
+        "-movflags",
+        "+faststart",
+        "-f",
+        "mp4",
+        "-fs",
+        String(max + 1),
+        compatible,
+      ],
+      { signal, timeout: 105_000, maxBuffer: 16384 },
+    );
+  } catch {
+    signal.throwIfAborted();
+    throw new LinkError(
+      422,
+      "VIDEO_PLAYBACK",
+      "Couldn't prepare a compatible video and audio file.",
+    );
+  }
+  const info = await stat(compatible);
+  if (info.size > max)
+    throw new LinkError(
+      422,
+      "VIDEO_FILE",
+      "The compatible MP4 exceeds the file-size limit.",
+    );
+  const output = await probeVideo(compatible, signal);
+  if (
+    !output.videoCompatible ||
+    !output.audioCompatible ||
+    (input.hasAudio && !output.hasAudio) ||
+    output.duration < input.duration - Math.max(0.25, input.duration * 0.005)
+  )
+    throw new LinkError(
+      422,
+      "VIDEO_PLAYBACK",
+      "Couldn't preserve the full video and audio in the compatible export.",
+    );
+  await rename(compatible, file);
 }
 
 async function verifyOutput(dir: string, max: number): Promise<Ready> {
