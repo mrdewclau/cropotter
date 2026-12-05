@@ -1,0 +1,11 @@
+# Optional overlay for a tested video pilot. Default compose remains label-only.
+services:
+  app:
+    build:
+      context: ..
+      target: video-runtime
+    environment:
+      CROPOTTER_VIDEO_ENABLED: "1"
+      CROPOTTER_VIDEO_TMP: /video-tmp
+    tmpfs:
+      - /video-tmp:size=64m,mode=1777

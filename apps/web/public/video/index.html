@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Save a supported public video as an MP4. Free, with no ads or account."
+    />
+    <title>Video Downloader | CropOtter</title>
+    <link rel="stylesheet" href="/video/video.css" />
+    <script src="/video/video.js" type="module"></script>
+  </head>
+  <body>
+    <main>
+      <a href="/" class="back">← CropOtter · Shipping labels</a>
+      <p class="kicker">CROPOTTER TOOLS / VIDEO</p>
+      <h1>Paste it.<br />Save it.</h1>
+      <p>Download a public video as an MP4. No ads, no account.</p>
+      <form>
+        <label for="url">Video link</label>
+        <input
+          id="url"
+          name="url"
+          required
+          type="url"
+          inputmode="url"
+          maxlength="2048"
+          placeholder="https://…"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button type="submit">Download MP4</button>
+        <button type="button" id="cancel" hidden>Cancel</button>
+        <p id="status" role="status" aria-live="polite"></p>
+        <a id="save" hidden download="cropotter-video.mp4">Save MP4 again</a>
+      </form>
+      <small
+        >YouTube, Instagram, Facebook and TikTok. Public videos only, up to 10
+        minutes and 24 MB. Only download videos you have permission to
+        save.</small
+      >
+    </main>
+  </body>
+</html>
