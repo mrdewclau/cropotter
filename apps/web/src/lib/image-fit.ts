@@ -12,7 +12,7 @@ const MAX_CANVAS_PIXELS = 16_000_000;
 const MAX_CANVAS_DIMENSION = 4_096;
 const unsupported = "Choose a still JPG, PNG, or WebP photo.";
 
-export function sourceSize(input: ArrayBuffer): ImageSize {
+export function sourceInfo(input: ArrayBuffer): ImageSize & { format: ImageFormat } {
   const b = new Uint8Array(input);
   const d = new DataView(input);
   const tag = (offset: number, text: string) =>
@@ -31,7 +31,7 @@ export function sourceSize(input: ArrayBuffer): ImageSize {
       if (tag(p + 4, "IDAT")) break;
       p += length + 12;
     }
-    return { width: d.getUint32(16), height: d.getUint32(20) };
+    return { width: d.getUint32(16), height: d.getUint32(20), format: "png" };
   }
   if (tag(0, "RIFF") && tag(8, "WEBP")) {
     for (let p = 12; p + 8 <= b.length; ) {
@@ -41,13 +41,14 @@ export function sourceSize(input: ArrayBuffer): ImageSize {
       if (tag(p, "VP8X") && length >= 10) {
         if (b[data]! & 2) throw new Error(unsupported);
         const u24 = (i: number) => b[i]! | (b[i + 1]! << 8) | (b[i + 2]! << 16);
-        return { width: 1 + u24(data + 4), height: 1 + u24(data + 7) };
+        return { width: 1 + u24(data + 4), height: 1 + u24(data + 7), format: "webp" };
       }
       if (tag(p, "VP8L") && length >= 5 && b[data] === 0x2f) {
         const size = d.getUint32(data + 1, true);
         return {
           width: 1 + (size & 0x3fff),
           height: 1 + ((size >>> 14) & 0x3fff),
+          format: "webp",
         };
       }
       if (
@@ -60,6 +61,7 @@ export function sourceSize(input: ArrayBuffer): ImageSize {
         return {
           width: d.getUint16(data + 6, true) & 0x3fff,
           height: d.getUint16(data + 8, true) & 0x3fff,
+          format: "webp",
         };
       }
       p = data + length + (length % 2);
@@ -86,11 +88,29 @@ export function sourceSize(input: ArrayBuffer): ImageSize {
           0xce, 0xcf,
         ].includes(marker)
       )
-        return { width: d.getUint16(p + 5), height: d.getUint16(p + 3) };
+        return { width: d.getUint16(p + 5), height: d.getUint16(p + 3), format: "jpeg" };
       p += length;
     }
   }
   throw new Error(unsupported);
+}
+
+export function sourceSize(input: ArrayBuffer): ImageSize {
+  const { width, height } = sourceInfo(input);
+  return { width, height };
+}
+
+export function imageFitPolicy(
+  source: { format: ImageFormat; bytes: number },
+  outputFormat: ImageFormat,
+  limit?: number,
+): { keepOriginal: boolean; limit?: number; noGrowth: boolean } {
+  if (limit === undefined) return { keepOriginal: false, noGrowth: false };
+  return {
+    keepOriginal: source.format === outputFormat && source.bytes <= limit,
+    limit: Math.min(limit, source.bytes),
+    noGrowth: source.bytes <= limit,
+  };
 }
 
 export function checkDimensions({ width, height }: ImageSize) {
