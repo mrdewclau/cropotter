@@ -9,6 +9,7 @@ import { isIP } from "node:net";
 import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchPublicPdf } from "./pdf-fetch.js";
+import { createVideoRoute } from "./video.js";
 import { LinkError } from "./url-policy.js";
 
 const MIME: Record<string, string> = {
@@ -39,6 +40,7 @@ interface AppOptions {
   clientDirectory?: string;
   fetchPdf?: typeof fetchPublicPdf;
   trustProxy?: boolean;
+  videoEnabled?: boolean;
 }
 function json(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, {
@@ -81,6 +83,9 @@ export function createApp(options: AppOptions = {}) {
   const fetchPdf = options.fetchPdf ?? fetchPublicPdf;
   const trustProxy =
     options.trustProxy ?? process.env.TRUST_CROPOTTER_PROXY === "1";
+  const videoEnabled =
+    options.videoEnabled ?? process.env.CROPOTTER_VIDEO_ENABLED === "1";
+  const video = createVideoRoute(videoEnabled, trustProxy);
   const clients = new Map<
     string,
     { tokens: number; updated: number; active: number }
@@ -108,6 +113,14 @@ export function createApp(options: AppOptions = {}) {
       }
       if (url.pathname === "/healthz") {
         json(res, 200, { ok: true, service: "cropotter" });
+        return;
+      }
+      if (url.pathname === "/api/video-status") {
+        json(res, 200, { enabled: videoEnabled });
+        return;
+      }
+      if (url.pathname === "/api/video") {
+        await video(req, res);
         return;
       }
       if (url.pathname === "/api/pdf") {
@@ -240,6 +253,11 @@ export function createApp(options: AppOptions = {}) {
         json(res, 404, { message: "Not found." });
         return;
       }
+      if (pathname === "/video") {
+        res.writeHead(308, { Location: "/video/" });
+        res.end();
+        return;
+      }
       if (pathname === "/agents") {
         res.writeHead(308, { Location: "/agents/" });
         res.end();
@@ -252,7 +270,9 @@ export function createApp(options: AppOptions = {}) {
             ? "/index.html"
             : pathname === "/agents/"
               ? "/agents/index.html"
-              : pathname),
+              : pathname === "/video/"
+                ? "/video/index.html"
+                : pathname),
       );
       if (!file.startsWith(root + sep)) {
         json(res, 404, { message: "Not found." });

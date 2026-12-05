@@ -1,0 +1,141 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  color: #17224e;
+  background: #eeeadd;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+main {
+  width: min(100%, 34rem);
+  border: 2px solid #202e62;
+  padding: clamp(1rem, 4vw, 2.5rem);
+  background: #faf7ee;
+  box-shadow: 0.5rem 0.5rem #202e62;
+}
+a {
+  color: #273971;
+  text-underline-offset: 0.19em;
+}
+.back {
+  display: inline-block;
+  margin-bottom: 0.7rem;
+}
+.kicker {
+  letter-spacing: 0.13em;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #8d321b;
+}
+h1 {
+  font-size: clamp(2.5rem, 8vw, 4.5rem);
+  line-height: 0.9;
+  letter-spacing: -0.06em;
+  margin: 0.3em 0;
+}
+form {
+  display: grid;
+  gap: 0.55rem;
+  margin: 1rem 0;
+}
+label {
+  font-weight: 700;
+}
+input,
+button {
+  font: inherit;
+  border: 2px solid #202e62;
+  border-radius: 0.3rem;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.75rem;
+  width: 100%;
+}
+button {
+  background: #202e62;
+  color: #fff;
+  font-weight: 750;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+#cancel {
+  background: transparent;
+  color: #202e62;
+}
+#status {
+  margin: 0;
+  min-height: 1.25rem;
+  font-size: 0.9rem;
+}
+#save {
+  font-weight: 700;
+}
+small {
+  display: block;
+  line-height: 1.45;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-height: 590px) {
+  h1 br {
+    display: none;
+  }
+  h1 {
+    font-size: 2.25rem;
+  }
+  main {
+    padding: 1rem;
+  }
+  p {
+    margin: 0.55rem 0;
+  }
+  form {
+    margin: 0.55rem 0;
+  }
+  .back {
+    margin: 0;
+  }
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+.back span {
+  font-weight: 450;
+}
+.platforms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.platforms li {
+  font-size: 0.73rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid #d4c8ac;
+  background: #f3ecdb;
+  border-radius: 3px;
+}
+@media (max-height: 475px) {
+  .platforms {
+    display: none;
+  }
+}

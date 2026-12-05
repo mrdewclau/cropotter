@@ -15,7 +15,7 @@
 cropotter.com {
   header Strict-Transport-Security "max-age=31536000"
   encode zstd gzip
-  @pdf_api path /api/pdf
+  @pdf_api path /api/pdf /api/video
   request_body @pdf_api {
     max_size 8192
   }
