@@ -233,3 +233,101 @@ test("preparation fills the workspace and remains cancellable without motion", a
   await expect(page.getByRole("status")).toHaveText("Canceled.");
   await expect.poll(() => deleted).toBe(true);
 });
+
+test("recovers the same video ticket after one dropped poll and accepts pasted text", async ({
+  page,
+}) => {
+  const id = "d".repeat(48);
+  let posts = 0,
+    polls = 0;
+  await page.route("**/api/video-jobs", (route) => {
+    posts++;
+    expect(route.request().postDataJSON()).toEqual({
+      url: "https://youtu.be/BaW_jenozKc",
+    });
+    return route.fulfill({ status: 202, json: { id } });
+  });
+  await page.route("**/api/video-jobs/" + id, (route) => {
+    if (++polls === 1) return route.abort("failed");
+    return route.fulfill({ json: { state: "ready" } });
+  });
+  await page.route("**/api/video-jobs/" + id + "/preview", (route) =>
+    route.fulfill({
+      path: "apps/web/public/share/cropotter-preview-v1.mp4",
+      contentType: "video/mp4",
+    }),
+  );
+  await page.goto("/video/");
+  await page
+    .getByLabel("Video link")
+    .fill("watch this: youtu.be/BaW_jenozKc 😄");
+  await page.getByRole("button", { name: "Open video" }).click();
+  await expect(page.getByRole("status")).toContainText("Reconnecting");
+  await expect(page.locator("video[controls]")).toBeVisible();
+  expect(posts).toBe(1);
+  expect(polls).toBe(2);
+});
+
+test("shows server cooldown and preserves the submitted link", async ({
+  page,
+}) => {
+  await page.route("**/api/video-jobs", (route) =>
+    route.fulfill({ status: 429, headers: { "Retry-After": "2" }, json: {} }),
+  );
+  await page.goto("/video/");
+  const input = page.getByLabel("Video link");
+  await input.fill("https://youtu.be/BaW_jenozKc");
+  await page.getByRole("button", { name: "Open video" }).click();
+  await expect(
+    page.getByRole("button", { name: /Try again in/ }),
+  ).toBeDisabled();
+  await expect(input).toHaveValue("https://youtu.be/BaW_jenozKc");
+  await expect(page.getByRole("button", { name: "Open video" })).toBeEnabled();
+});
+
+test("expired video hides the old file action and reopens the same link", async ({
+  page,
+}) => {
+  let posts = 0;
+  const first = "e".repeat(48);
+  const second = "f".repeat(48);
+  await page.route("**/api/video-jobs", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      url: "https://youtu.be/BaW_jenozKc",
+    });
+    return route.fulfill({
+      status: 202,
+      json: { id: ++posts === 1 ? first : second },
+    });
+  });
+  let firstPolls = 0;
+  await page.route("**/api/video-jobs/" + first, (route) =>
+    ++firstPolls === 1
+      ? route.fulfill({ json: { state: "ready" } })
+      : route.fulfill({ status: 404, json: { message: "Preview expired" } }),
+  );
+  await page.route("**/api/video-jobs/" + first + "/preview", (route) => {
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await page.route("**/api/video-jobs/" + second, (route) =>
+    route.fulfill({ json: { state: "ready" } }),
+  );
+  await page.route("**/api/video-jobs/" + second + "/preview", (route) =>
+    route.fulfill({
+      path: "apps/web/public/share/cropotter-preview-v1.mp4",
+      contentType: "video/mp4",
+    }),
+  );
+  await page.goto("/video/");
+  await page.getByLabel("Video link").fill("https://youtu.be/BaW_jenozKc");
+  await page.getByRole("button", { name: "Open video" }).click();
+  await expect(
+    page.getByRole("region", { name: "Video preview" }).getByRole("status"),
+  ).toContainText("This preview expired");
+  await expect(page.getByRole("link", { name: "Download MP4" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Reopen video" }).click();
+  await expect(
+    page.getByRole("link", { name: "Download MP4" }),
+  ).toHaveAttribute("href", "/api/video-jobs/" + second + "/file");
+  expect(posts).toBe(2);
+});
