@@ -20,3 +20,9 @@ does not present a misleading download.
 checks. `npm run test:web:browser -- image-fit.spec.ts` verifies local flow,
 actual output bytes, format signatures, fallback failure, and responsive
 layout after running `npm run build:web`.
+
+Setup and results are separate viewport-sized steps. The result and download
+appear in place. A same-format original that already fits is offered unchanged
+(including its metadata). With a limit enabled, a converted copy cannot exceed
+either the entered cap or the original's size. Explicit uncapped conversions
+can grow, and the result shows the difference in bytes.

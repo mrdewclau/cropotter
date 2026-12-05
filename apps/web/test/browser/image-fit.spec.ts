@@ -2,35 +2,47 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
-async function upload(page: Page, mime = "image/png") {
-  const encoded = await page.evaluate((type) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 500;
-    canvas.height = 300;
-    const ctx = canvas.getContext("2d")!;
-    const image = ctx.createImageData(canvas.width, canvas.height);
-    let seed = 1234;
-    for (let i = 0; i < image.data.length; i += 4) {
-      for (let j = 0; j < 3; j++) {
-        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-        image.data[i + j] = seed >>> 24;
+async function upload(
+  page: Page,
+  mime = "image/png",
+  quality?: number,
+  width = 500,
+  height = 300,
+) {
+  const encoded = await page.evaluate(
+    ({ type, quality, width, height }) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d")!;
+      const image = ctx.createImageData(canvas.width, canvas.height);
+      let seed = 1234;
+      for (let i = 0; i < image.data.length; i += 4) {
+        for (let j = 0; j < 3; j++) {
+          seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+          image.data[i + j] = seed >>> 24;
+        }
+        image.data[i + 3] = i ? 255 : 0;
       }
-      image.data[i + 3] = i ? 255 : 0;
-    }
-    ctx.putImageData(image, 0, 0);
-    return canvas.toDataURL(type).split(",")[1]!;
-  }, mime);
+      ctx.putImageData(image, 0, 0);
+      return canvas.toDataURL(type, quality).split(",")[1]!;
+    },
+    { type: mime, quality, width, height },
+  );
+  const uploaded = Buffer.from(encoded, "base64");
   await page.getByLabel("Choose or drop a photo").setInputFiles({
     name: mime === "image/jpeg" ? "sample.jpg" : "sample.png",
     mimeType: mime,
-    buffer: Buffer.from(encoded, "base64"),
+    buffer: uploaded,
   });
+  return uploaded;
 }
 
 test("Fit to Size creates a real under-limit file locally and fits mobile screens", async ({
   page,
 }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "More", exact: true }).click();
   const [fit] = await Promise.all([
     page.waitForEvent("popup"),
     page.getByRole("link", { name: "Fit to Size" }).click(),
@@ -85,6 +97,7 @@ test("Fit to Size can convert without a cap; changing settings hides the old exp
   ]);
   const bytes = await readFile((await download.path())!);
   expect(bytes.readUInt32BE(0)).toBe(0x89504e47);
+  await page.getByRole("button", { name: "Edit settings" }).click();
   await page.getByLabel("Output format").selectOption("jpeg");
   await expect(page.getByRole("link", { name: "Download PNG" })).toHaveCount(0);
 });
@@ -106,4 +119,169 @@ test("Fit to Size reports an impossible file limit without offering an oversized
     "Couldn’t reach that limit",
   );
   await expect(page.getByRole("link", { name: "Download PNG" })).toHaveCount(0);
+});
+
+test("Fit to Size keeps an already-under-limit JPG byte for byte, with no scrolling", async ({
+  page,
+}) => {
+  for (const [width, height] of [
+    [320, 568],
+    [393, 664],
+    [640, 360],
+    [1024, 640],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/fit/");
+    const original = await upload(page, "image/jpeg", 0.42);
+    const make = page.getByRole("button", { name: "Use original" });
+    await expect(
+      page.getByText("No compression needed", { exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(/bytes · 2 MB limit/)).toBeVisible();
+    await expect(make).toBeInViewport({ ratio: 1 });
+    await make.click();
+    const save = page.getByRole("link", { name: "Download original" });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole("button", { name: "Edit settings" }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("status")).toContainText(
+      "No compression needed",
+    );
+    const sizes = await page
+      .locator(
+        "html, body, .image-fit-workspace, .image-fit-card, .image-fit-stage",
+      )
+      .evaluateAll((elements) =>
+        elements.map((el) =>
+          Math.max(
+            el.scrollHeight - el.clientHeight,
+            el.scrollWidth - el.clientWidth,
+          ),
+        ),
+      );
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(1);
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      save.click(),
+    ]);
+    expect(await readFile((await file.path())!)).toEqual(original);
+  }
+});
+
+test("Fit to Size does not return a larger file when converting with the limit on", async ({
+  page,
+}) => {
+  await page.goto("/fit/");
+  await upload(page, "image/jpeg", 0.42);
+  await page.getByLabel("Output format").selectOption("png");
+  await page.evaluate(() => {
+    HTMLCanvasElement.prototype.toBlob = (callback) =>
+      callback(new Blob([new Uint8Array(500_000)], { type: "image/png" }));
+  });
+  await page.getByRole("button", { name: "Make it fit" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "without making the file bigger",
+  );
+  await expect(page.getByRole("link", { name: "Download PNG" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Make it fit" }),
+  ).toBeInViewport({ ratio: 1 });
+});
+
+test("Fit to Size previews and replaces a local source before either action", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/fit/");
+  await page
+    .locator(".brand img")
+    .evaluate((el: HTMLImageElement) => el.decode());
+  const external: string[] = [];
+  page.on("request", (req) => {
+    if (/^https?:/.test(req.url()) && req.resourceType() !== "font")
+      external.push(req.url());
+  });
+  await upload(page, "image/png");
+  const photo = page.getByAltText("Selected photo preview");
+  await expect(photo).toBeInViewport({ ratio: 1 });
+  const first = await photo.getAttribute("src");
+  expect(first).toMatch(/^blob:/);
+  await upload(page, "image/jpeg", 0.4);
+  await expect(photo).not.toHaveAttribute("src", first!);
+  await expect(photo).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("button", { name: "Use original" }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.getByLabel("Fit under a file limit").uncheck();
+  await expect(photo).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("button", { name: "Convert photo" }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("link", { name: /Download/ })).toHaveCount(0);
+  expect(external).toEqual([]);
+});
+
+test("Fit to Size keeps square, portrait and wide previews inside their slots", async ({
+  page,
+}) => {
+  for (const [width, height, photoWidth, photoHeight] of [
+    [393, 670, 722, 724],
+    [393, 670, 400, 900],
+    [320, 568, 740, 260],
+    [640, 360, 340, 950],
+    [1440, 900, 400, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/fit/");
+    await upload(page, "image/jpeg", 0.45, photoWidth, photoHeight);
+    const source = page.getByAltText("Selected photo preview");
+    await expect(source).toBeInViewport({ ratio: 0.99 });
+    const bounds = await source.boundingBox();
+    const tile = await page.locator(".image-fit-pick").boundingBox();
+    const copy = await page.locator(".fit-pick-copy").boundingBox();
+    expect(bounds!.width).toBeGreaterThan(16);
+    expect(bounds!.height).toBeGreaterThan(16);
+    expect(bounds!.y).toBeGreaterThanOrEqual(tile!.y);
+    expect(bounds!.x).toBeGreaterThanOrEqual(tile!.x);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(
+      tile!.x + tile!.width + 1,
+    );
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(
+      tile!.y + tile!.height + 1,
+    );
+    const overlapsCopy =
+      bounds!.x < copy!.x + copy!.width &&
+      bounds!.x + bounds!.width > copy!.x + 1 &&
+      bounds!.y < copy!.y + copy!.height &&
+      bounds!.y + bounds!.height > copy!.y + 1;
+    expect(overlapsCopy).toBe(false);
+    expect(await source.evaluate((el) => getComputedStyle(el).objectFit)).toBe(
+      "contain",
+    );
+    await page.getByRole("button", { name: "Use original" }).click();
+    const result = page.getByAltText("Original photo");
+    await expect(result).toBeInViewport({ ratio: 0.99 });
+    const resultBox = await result.boundingBox();
+    const frame = await page
+      .locator(".image-fit-previews figure")
+      .boundingBox();
+    expect(resultBox!.x).toBeGreaterThanOrEqual(frame!.x);
+    expect(resultBox!.y).toBeGreaterThanOrEqual(frame!.y);
+    expect(resultBox!.x + resultBox!.width).toBeLessThanOrEqual(
+      frame!.x + frame!.width + 1,
+    );
+    expect(resultBox!.y + resultBox!.height).toBeLessThanOrEqual(
+      frame!.y + frame!.height + 1,
+    );
+    const caption = await page
+      .locator(".image-fit-previews figcaption")
+      .boundingBox();
+    expect(resultBox!.y + resultBox!.height).toBeLessThanOrEqual(
+      caption!.y + 1,
+    );
+    await expect(
+      page.getByRole("link", { name: "Download original" }),
+    ).toBeInViewport({ ratio: 1 });
+  }
 });
