@@ -20,6 +20,22 @@ describe("video URL scope", () => {
     ],
     ["https://www.facebook.com/reel/123", "https://www.facebook.com/reel/123"],
     ["https://vm.tiktok.com/ZMfoo/?secret=1", "https://vm.tiktok.com/ZMfoo/"],
+    [
+      "https://x.com/Example/status/2126338898959958133?s=46",
+      "https://x.com/i/status/2126338898959958133",
+    ],
+    [
+      "https://mobile.twitter.com/Example/status/1600649710662213632/video/2/?ref_src=example",
+      "https://x.com/i/status/1600649710662213632/video/2",
+    ],
+    [
+      "https://x.com/i/web/status/2126338898959958133",
+      "https://x.com/i/status/2126338898959958133",
+    ],
+    [
+      "https://x.com/i/status/2126338898959958133",
+      "https://x.com/i/status/2126338898959958133",
+    ],
   ])("canonicalizes %s", (raw, expected) =>
     expect(canonicalVideo(raw).href).toBe(expected),
   );
@@ -32,12 +48,23 @@ describe("video URL scope", () => {
     "https://youtube.com:994/watch?v=BaW_jenozKc",
     "https://www.tiktok.com/@user",
     "https://www.youtube.com/playlist?list=123",
+    "https://x.com/Example",
+    "https://x.com/i/spaces/12345",
+    "https://x.com/i/status/123/video/5",
+    "https://x.com/i/status/123456/photo/1",
+    "https://x.com.evil.example/i/status/123",
+    "https://t.co/example",
+    "https://video.twimg.com/example.mp4",
   ])("rejects %s", (url) => expect(() => canonicalVideo(url)).toThrow());
   it("limits outgoing hosts to platform domains", () => {
     expect(allowedVideoHost("edge.googlevideo.com")).toBe(true);
     expect(allowedVideoHost("notgooglevideo.com")).toBe(false);
     expect(allowedVideoHost("googlevideo.com.internal")).toBe(false);
     expect(allowedVideoHost("169.254.169.254")).toBe(false);
+    expect(allowedVideoHost("api.x.com")).toBe(true);
+    expect(allowedVideoHost("video.twimg.com")).toBe(true);
+    expect(allowedVideoHost("unexpected.x.com")).toBe(false);
+    expect(allowedVideoHost("video.twimg.com.example.net")).toBe(false);
   });
 });
 

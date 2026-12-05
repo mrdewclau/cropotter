@@ -613,3 +613,51 @@ test("More opens both tools without shifting or scrolling the workspace", async 
     page.getByRole("link", { name: "Video Downloader" }),
   ).toHaveCount(0);
 });
+
+test("X links fit the Video Downloader screen without scrolling", async ({
+  page,
+}) => {
+  await page.route("**/api/video-jobs", async (route) => {
+    expect(route.request().postDataJSON().url).toBe(
+      "https://x.com/example/status/123/video/1?s=46",
+    );
+    await route.fulfill({
+      status: 422,
+      json: { message: "This test post is unavailable." },
+    });
+  });
+  for (const [width, height] of [
+    [320, 568],
+    [393, 852],
+    [640, 360],
+    [1024, 640],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/video/");
+    const types = page.getByRole("list", { name: "Supported link types" });
+    await expect(types.getByText("X", { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    const open = page.getByRole("button", { name: "Open video" });
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await page
+      .getByLabel("Video link")
+      .fill("Watch this: x.com/example/status/123/video/1?s=46");
+    await open.click();
+    await expect(
+      page.getByText("This test post is unavailable."),
+    ).toBeVisible();
+    await expect(open).toBeInViewport({ ratio: 1 });
+    const scroll = await page
+      .locator("html, body, .app-workspace")
+      .evaluateAll((els) =>
+        els.map((el) =>
+          Math.max(
+            el.scrollHeight - el.clientHeight,
+            el.scrollWidth - el.clientWidth,
+          ),
+        ),
+      );
+    expect(Math.max(...scroll)).toBeLessThanOrEqual(1);
+  }
+});

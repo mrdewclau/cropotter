@@ -1,5 +1,5 @@
 const videoPasteToken =
-  /https?:\/\/[^\s<>"`]+|(?<![\w@/.:+-])(?:[\w-]+\.)*(?:youtube\.com|youtube-nocookie\.com|youtu\.be|instagram\.com|facebook\.com|fb\.watch|tiktok\.com)\/[^\s<>"`]+/gi;
+  /https?:\/\/[^\s<>"`]+|(?<![\w@/.:+-])(?:[\w-]+\.)*(?:youtube\.com|youtube-nocookie\.com|youtu\.be|instagram\.com|facebook\.com|fb\.watch|tiktok\.com|x\.com|twitter\.com)\/[^\s<>"`]+/gi;
 
 export function videoUrlFromPaste(text: string): string {
   const matches = text.trim().match(videoPasteToken);

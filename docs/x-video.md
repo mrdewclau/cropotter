@@ -1,0 +1,4 @@
+# Public X video links
+Video Downloader accepts direct public x.com and twitter.com status links, including individual clips indicated by /video/1 through /video/4. CropOtter discards tracking parameters, limits one result to the selected clip, and uses the same MP4 preview, download and Save or Share controls. The existing 10-minute and 100 MB limits apply. Private or login-only posts, Spaces, profiles, direct media URLs and t.co short links are not supported. A genuinely silent source remains silent.
+
+The X job uses only the Twitter extractor and explicit X/Twitter API and media hosts via the existing DNS-validated, HTTPS-only bounded gateway; other providers retain their existing gates. It does not consume cookies or sign in. Prefer complete direct MP4; if X supplies separate HLS tracks, select both and merge locally. Test public posts with audible audio before promoting, by confirming both streams in the downloaded MP4 and comparing preview and download bytes.
