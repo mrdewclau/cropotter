@@ -501,7 +501,7 @@ export function App() {
       </a>
       <div className="site-shell">
         <header
-          className={`site-header${canUpdate ? " has-update" : ""}${videoAvailable ? " has-video-tool" : ""}`}
+          className={`site-header has-fit-tool${canUpdate ? " has-update" : ""}${videoAvailable ? " has-video-tool" : ""}`}
         >
           <a
             href="#"
@@ -532,6 +532,14 @@ export function App() {
                 More
               </a>
             )}
+            <a
+              className="text-button tool-nav-accent"
+              href="/fit/"
+              target="_blank"
+              rel="noopener"
+            >
+              Fit to Size
+            </a>
             {canUpdate && (
               <button
                 className="text-button update-ready"
