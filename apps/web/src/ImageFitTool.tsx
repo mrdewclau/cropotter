@@ -14,6 +14,11 @@ import {
 import "./image-fit.css";
 
 type Preview = ImageSize & { url: string; bytes: number };
+type Source = Preview & {
+  file: File;
+  format: ImageFormat;
+  image: HTMLImageElement;
+};
 type Output = Preview & {
   filename: string;
   format: ImageFormat;
@@ -96,7 +101,8 @@ export function ImageFitTool() {
   const [format, setFormat] = useState<ImageFormat>("jpeg");
   const [limited, setLimited] = useState(true);
   const [limit, setLimit] = useState("2");
-  const [before, setBefore] = useState<Preview>();
+  const [loaded, setLoaded] = useState<Source>();
+  const before = loaded?.file === file ? loaded : undefined;
   const [output, setOutput] = useState<Output>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -115,12 +121,49 @@ export function ImageFitTool() {
     document.title = "Fit to Size | CropOtter";
     return () => work.current?.abort();
   }, []);
-  useEffect(
-    () => () => {
-      if (before) URL.revokeObjectURL(before.url);
-    },
-    [before],
-  );
+  useEffect(() => {
+    if (!file) return;
+    let canceled = false;
+    let url: string | undefined;
+    (async () => {
+      try {
+        const info = sourceInfo(await file.arrayBuffer());
+        if (canceled) return;
+        checkDimensions(info);
+        url = URL.createObjectURL(file);
+        const image = new Image();
+        image.src = url;
+        await image.decode().catch(() => {
+          throw new Error("This photo couldn’t be opened. Try another file.");
+        });
+        if (!canceled)
+          setLoaded({
+            file,
+            format: info.format,
+            image,
+            url,
+            bytes: file.size,
+            width: image.naturalWidth,
+            height: image.naturalHeight,
+          });
+      } catch (error) {
+        if (url) {
+          URL.revokeObjectURL(url);
+          url = undefined;
+        }
+        if (!canceled)
+          setError(
+            error instanceof Error
+              ? error.message
+              : "This photo couldn’t be opened.",
+          );
+      }
+    })();
+    return () => {
+      canceled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [file]);
   useEffect(
     () => () => {
       if (output) URL.revokeObjectURL(output.url);
@@ -138,7 +181,7 @@ export function ImageFitTool() {
 
   function select(next?: File) {
     resetResult();
-    setBefore(undefined);
+    setLoaded(undefined);
     setFile(undefined);
     if (!next) return;
     if (next.size === 0 || next.size > MAX_IMAGE_BYTES) {
@@ -150,7 +193,7 @@ export function ImageFitTool() {
   }
 
   async function convert() {
-    if (!file || work.current) return;
+    if (!file || !before || work.current) return;
     setOutput(undefined);
     setError("");
     let target: number | undefined;
@@ -163,33 +206,13 @@ export function ImageFitTool() {
     const controller = new AbortController();
     work.current = controller;
     setBusy(true);
-    let url: string | undefined;
     try {
-      const bytes = await file.arrayBuffer();
-      controller.signal.throwIfAborted();
-      const source = sourceInfo(bytes);
-      checkDimensions(source);
+      const { image } = before;
       const policy = imageFitPolicy(
-        { format: source.format, bytes: file.size },
+        { format: before.format, bytes: file.size },
         format,
         target,
       );
-      url = URL.createObjectURL(file);
-      const image = new Image();
-      image.src = url;
-      await image.decode().catch(() => {
-        throw new Error("This photo couldn’t be opened. Try another file.");
-      });
-      controller.signal.throwIfAborted();
-      if (!before) {
-        setBefore({
-          url,
-          bytes: file.size,
-          width: image.naturalWidth,
-          height: image.naturalHeight,
-        });
-        url = undefined; // Preview owns this URL after it is published.
-      }
       if (policy.keepOriginal) {
         setOutput({
           url: URL.createObjectURL(file),
@@ -244,7 +267,6 @@ export function ImageFitTool() {
             : "The photo couldn’t be converted.",
         );
     } finally {
-      if (url) URL.revokeObjectURL(url);
       if (work.current === controller) {
         work.current = null;
         setBusy(false);
@@ -390,7 +412,7 @@ export function ImageFitTool() {
                   }}
                 >
                   <label
-                    className="image-fit-pick"
+                    className={`image-fit-pick${before ? " has-photo" : ""}`}
                     htmlFor="image-fit-file"
                     onDragOver={(event) => event.preventDefault()}
                     onDrop={(event) => {
@@ -399,10 +421,22 @@ export function ImageFitTool() {
                       select(event.dataTransfer.files[0]);
                     }}
                   >
-                    <FitMark ready={!!file} />
+                    {before ? (
+                      <img
+                        className="fit-source-preview"
+                        src={before.url}
+                        alt="Selected photo preview"
+                      />
+                    ) : (
+                      <FitMark ready={false} />
+                    )}
                     <span className="fit-pick-copy">
                       <span className="fit-pick-type">
-                        {file ? "SOURCE LOADED" : "01 / SOURCE PHOTO"}
+                        {before
+                          ? "SOURCE LOADED"
+                          : file && !error
+                            ? "OPENING PHOTO"
+                            : "01 / SOURCE PHOTO"}
                       </span>
                       <strong className="fit-pick-title" title={file?.name}>
                         {file ? file.name : "Choose or drop a photo"}
@@ -493,7 +527,7 @@ export function ImageFitTool() {
                     <button
                       className="button primary image-fit-submit"
                       type="submit"
-                      disabled={!file}
+                      disabled={!before}
                     >
                       {limited ? "Make it fit" : "Convert photo"}{" "}
                       <Icon name="arrow" size={18} />

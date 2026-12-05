@@ -11,6 +11,7 @@ import { ResultPanel } from "./ResultPanel.js";
 import { BatchUpload } from "./BatchUpload.js";
 import { validateBatch } from "./lib/batch.js";
 import { CropEditor } from "./CropEditor.js";
+import { MoreTools } from "./MoreTools.js";
 import { HelpDialog } from "./HelpDialog.js";
 import { useUpdateReady } from "./lib/update.js";
 import { Icon } from "./Icon.js";
@@ -501,7 +502,7 @@ export function App() {
       </a>
       <div className="site-shell">
         <header
-          className={`site-header has-fit-tool${canUpdate ? " has-update" : ""}${videoAvailable ? " has-video-tool" : ""}`}
+          className={`site-header has-more-tools${canUpdate ? " has-update" : ""}`}
         >
           <a
             href="#"
@@ -522,24 +523,7 @@ export function App() {
           </a>
           <span className="header-purpose">YOUR LABELS. READY TO GO.</span>
           <nav aria-label="Main navigation">
-            {videoAvailable && (
-              <a
-                className="text-button tool-nav-accent"
-                href="/video/"
-                target="_blank"
-                rel="noopener"
-              >
-                More
-              </a>
-            )}
-            <a
-              className="text-button tool-nav-accent"
-              href="/fit/"
-              target="_blank"
-              rel="noopener"
-            >
-              Fit to Size
-            </a>
+            <MoreTools videoAvailable={videoAvailable} />
             {canUpdate && (
               <button
                 className="text-button update-ready"

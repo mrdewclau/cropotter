@@ -36,6 +36,7 @@ test("Fit to Size creates a real under-limit file locally and fits mobile screen
   page,
 }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "More", exact: true }).click();
   const [fit] = await Promise.all([
     page.waitForEvent("popup"),
     page.getByRole("link", { name: "Fit to Size" }).click(),
@@ -176,4 +177,34 @@ test("Fit to Size does not return a larger file when converting with the limit o
   await expect(
     page.getByRole("button", { name: "Make it fit" }),
   ).toBeInViewport({ ratio: 1 });
+});
+
+test("Fit to Size previews and replaces a local source before either action", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/fit/");
+  const external: string[] = [];
+  page.on("request", (req) => {
+    if (/^https?:/.test(req.url()) && req.resourceType() !== "font")
+      external.push(req.url());
+  });
+  await upload(page, "image/png");
+  const photo = page.getByAltText("Selected photo preview");
+  await expect(photo).toBeInViewport({ ratio: 1 });
+  const first = await photo.getAttribute("src");
+  expect(first).toMatch(/^blob:/);
+  await upload(page, "image/jpeg", 0.4);
+  await expect(photo).not.toHaveAttribute("src", first!);
+  await expect(photo).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("button", { name: "Make it fit" }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.getByLabel("Fit under a file limit").uncheck();
+  await expect(photo).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("button", { name: "Convert photo" }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("link", { name: /Download/ })).toHaveCount(0);
+  expect(external).toEqual([]);
 });

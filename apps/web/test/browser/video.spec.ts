@@ -117,17 +117,23 @@ test("More opens a matching video workspace with a clear return to Labels", asyn
   );
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
-  const more = nav.getByRole("link", { name: "More", exact: true });
+  const more = nav.getByRole("button", { name: "More", exact: true });
   await expect(more).toHaveCSS("color", "rgb(162, 62, 33)");
   await expect(more).toHaveCSS("border-top-width", "0px");
   await expect(nav.getByRole("button", { name: "Help" })).toBeVisible();
   await expect(nav.getByRole("button", { name: "Privacy" })).toBeVisible();
-  const [video] = await Promise.all([page.waitForEvent("popup"), more.click()]);
+  await more.click();
+  const link = nav.getByRole("link", { name: "Video Downloader" });
+  await expect(link).toBeInViewport({ ratio: 1 });
+  await expect(nav.getByRole("link", { name: "Fit to Size" })).toBeInViewport({
+    ratio: 1,
+  });
+  const [video] = await Promise.all([page.waitForEvent("popup"), link.click()]);
   await expect(
     video.getByRole("heading", { name: "LET’S SAVE THAT VIDEO." }),
   ).toBeVisible();
   const videoNav = video.getByRole("navigation", { name: "Main navigation" });
-  await expect(videoNav.getByRole("link", { name: "More" })).toHaveCount(0);
+  await expect(videoNav.getByRole("button", { name: "More" })).toHaveCount(0);
   const back = videoNav.getByRole("link", { name: /Labels/i });
   await expect(back).toBeInViewport();
   await expect(
@@ -386,12 +392,16 @@ test("file-aware share prepares only on demand and opens without leaving the pla
   await expect(page.getByRole("link", { name: "Download MP4" })).toBeVisible();
   await expect(open).toBeVisible();
   await expect(page.locator(".video-share-status")).toBeEmpty();
-  expect(await page.evaluate(() =>
-    document.documentElement.scrollWidth <= window.innerWidth,
-  )).toBe(true);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
 });
 
-test("browsers without file sharing keep the normal download", async ({ page }) => {
+test("browsers without file sharing keep the normal download", async ({
+  page,
+}) => {
   const job = "**/api/video-jobs/" + "b".repeat(48);
   await page.addInitScript(() =>
     Object.defineProperty(navigator, "canShare", { value: () => false }),
@@ -410,5 +420,63 @@ test("browsers without file sharing keep the normal download", async ({ page }) 
   await page.getByLabel("Video link").fill("https://youtu.be/BaW_jenozKc");
   await page.getByRole("button", { name: "Open video" }).click();
   await expect(page.getByRole("link", { name: "Download MP4" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save or Share" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save or Share" })).toHaveCount(
+    0,
+  );
+});
+
+test("More opens both tools without shifting or scrolling the workspace", async ({
+  page,
+}) => {
+  await page.route("**/api/video-status", (route) =>
+    route.fulfill({ json: { enabled: true } }),
+  );
+  for (const [width, height] of [
+    [320, 568],
+    [640, 360],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    const more = page.getByRole("button", { name: "More", exact: true });
+    const workspace = page.locator(".app-workspace");
+    const initial = await workspace.boundingBox();
+    await expect(more).toBeInViewport({ ratio: 1 });
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("link", { name: "Video Downloader" }),
+    ).toBeFocused();
+    await expect(
+      page.getByRole("link", { name: "Fit to Size" }),
+    ).toBeInViewport({ ratio: 1 });
+    expect(await workspace.boundingBox()).toEqual(initial);
+    expect(
+      await page.evaluate(() => {
+        const el = document.documentElement;
+        return (
+          el.scrollHeight - el.clientHeight <= 1 &&
+          el.scrollWidth - el.clientWidth <= 1
+        );
+      }),
+    ).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await more.click();
+    await page.mouse.click(3, height - 6);
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+  }
+  await page.unroute("**/api/video-status");
+  await page.route("**/api/video-status", (route) =>
+    route.fulfill({ json: { enabled: false } }),
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Fit to Size" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Video Downloader" }),
+  ).toHaveCount(0);
 });
