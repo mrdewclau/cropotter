@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
 import { lookup } from "node:dns/promises";
 import { createReadStream } from "node:fs";
 import { mkdtemp, open, readdir, rm, stat } from "node:fs/promises";
@@ -18,6 +19,7 @@ const LEGACY_MAX = 24 * 1024 * 1024;
 export const VIDEO_MAX = 100_000_000;
 const TTL = 120_000;
 const JOB_TIMEOUT = 150_000;
+const runFile = promisify(execFile);
 export function canonicalVideo(value: string): URL {
   try {
     if (value.length > 2048) throw Error();
@@ -216,7 +218,7 @@ async function extract(
           "--extractor-retries",
           "0",
           "--match-filters",
-          "!is_live & !was_live & duration <= 600",
+          "!is_live & !was_live & duration <=? 600",
           "--format",
           [
             "b[ext=mp4][protocol=https][height<=720]",
@@ -298,6 +300,8 @@ async function extract(
   } finally {
     gateway.close();
   }
+  const output = await verifyOutput(dir, max);
+  await verifyVideoDuration(output.file, signal);
 }
 
 type Ready = { file: string; size: number };
@@ -313,6 +317,53 @@ type Job = {
   completed?: boolean;
   timer?: ReturnType<typeof setTimeout>;
 };
+
+export async function verifyVideoDuration(file: string, signal: AbortSignal) {
+  let duration: number;
+  try {
+    const { stdout } = await runFile(
+      "ffprobe",
+      [
+        "-v",
+        "error",
+        "-protocol_whitelist",
+        "file,pipe",
+        "-enable_drefs",
+        "0",
+        "-use_absolute_path",
+        "0",
+        "-f",
+        "mov",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        file,
+      ],
+      { signal, timeout: 8000, maxBuffer: 16384 },
+    );
+    duration = Number(stdout.trim());
+  } catch {
+    signal.throwIfAborted();
+    throw new LinkError(
+      422,
+      "VIDEO_DURATION_UNKNOWN",
+      "Couldn't verify the runtime of this video.",
+    );
+  }
+  if (!Number.isFinite(duration) || duration <= 0)
+    throw new LinkError(
+      422,
+      "VIDEO_DURATION_UNKNOWN",
+      "Couldn't verify the runtime of this video.",
+    );
+  if (duration > 600)
+    throw new LinkError(
+      422,
+      "VIDEO_DURATION_LIMIT",
+      "This video is longer than the 10-minute limit.",
+    );
+}
 
 async function verifyOutput(dir: string, max: number): Promise<Ready> {
   const file = join(dir, "video.mp4");
