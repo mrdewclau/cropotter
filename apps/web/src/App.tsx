@@ -8,6 +8,8 @@ import type {
 } from "../../../packages/engine/src/types.js";
 import { Intake, Processing } from "./Converter.js";
 import { ResultPanel } from "./ResultPanel.js";
+import { BatchUpload } from "./BatchUpload.js";
+import { validateBatch } from "./lib/batch.js";
 import { CropEditor } from "./CropEditor.js";
 import { HelpDialog } from "./HelpDialog.js";
 import { useUpdateReady } from "./lib/update.js";
@@ -43,6 +45,7 @@ const PROGRESS: Record<Progress["stage"], string> = {
 type Source = { name: string; bytes: Uint8Array };
 export function App() {
   const updateReady = useUpdateReady();
+  const [batchFiles, setBatchFiles] = useState<File[]>();
   const [linkDraft, setLinkDraft] = useState("");
   const [outputName, setOutputName] = useState("");
   const [source, setSource] = useState<Source>();
@@ -197,7 +200,10 @@ export function App() {
   const agentController = useRef<AgentController>(null!);
   agentController.current = {
     snapshot,
-    loadSample: (signal) => agentOperation(sample, signal),
+    loadSample: (signal) => {
+      if (batchFiles) throw new Error("Finish the batch first.");
+      return agentOperation(sample, signal);
+    },
     configure: async (options, signal) => {
       if (!view.current.result || view.current.analysis)
         throw new Error("Finish crop review first.");
@@ -277,6 +283,7 @@ export function App() {
     setBusy(undefined);
   }
   function reset() {
+    setBatchFiles(undefined);
     setLinkDraft("");
     cleared.current = true;
     sourceVersion.current++;
@@ -357,7 +364,14 @@ export function App() {
   function fromFiles(files: FileList | null) {
     if (!files?.length) return;
     if (files.length !== 1) {
-      setError("Choose one PDF at a time. A PDF can contain multiple labels.");
+      try {
+        const batch = Array.from(files);
+        validateBatch(batch);
+        reset();
+        setBatchFiles(batch);
+      } catch (reason) {
+        setError(friendlyError(reason));
+      }
       return;
     }
     const file = files[0];
@@ -464,6 +478,7 @@ export function App() {
   // Drafts, documents and download URLs all live in this tab's memory.
   const canUpdate =
     updateReady &&
+    !batchFiles &&
     !linkDraft &&
     !source &&
     !analysis &&
@@ -531,12 +546,14 @@ export function App() {
           <section
             id="converter"
             ref={tool}
-            className={`converter ${result && !busy ? "has-result" : ""} ${!result && !busy ? "has-intake" : ""}`}
+            className={`converter ${result && !busy ? "has-result" : ""} ${!batchFiles && !result && !busy ? "has-intake" : ""}`}
             aria-label="Label formatter"
             aria-busy={!!busy}
             tabIndex={-1}
           >
-            {busy ? (
+            {batchFiles ? (
+              <BatchUpload files={batchFiles} onClose={reset} />
+            ) : busy ? (
               <Processing {...busy} onCancel={cancel} />
             ) : result ? (
               <ResultPanel

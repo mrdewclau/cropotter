@@ -3053,3 +3053,55 @@ summary:focus-visible,
     display: none;
   }
 }
+
+.batch-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  width: min(100%, 780px);
+  margin-inline: auto;
+}
+.batch-workspace h1, .batch-summary { margin: 0; }
+.batch-workspace h1 { font-size: clamp(1.25rem, 4vh, 2.2rem); }
+.batch-rows {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 4px 0 1.6rem;
+  margin: 0;
+}
+.batch-row { border-bottom: 1px solid var(--rule); padding: 6px 0; }
+.batch-row > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.batch-filename { overflow-wrap: anywhere; }
+.batch-row-actions, .batch-output { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.batch-ack { display: block; margin-block: 5px; }
+.batch-output > span { color: var(--muted); }
+.batch-output button:disabled { opacity: .55; cursor: not-allowed; }
+.batch-preview[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 14px;
+  width: min(94vw, 34rem);
+  max-height: 94dvh;
+}
+.batch-preview h2, .batch-preview p { margin: 0; }
+/* Fit one 4 × 6 page inside the space remaining after the modal controls. */
+.batch-preview-frame {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+.batch-preview .source-page {
+  width: min(100%, max(40px, calc((100dvh - 150px) * 2 / 3)), 288px);
+  height: auto;
+}
+@supports (height: 1cqh) {
+  .batch-preview .source-page { width: min(100cqw, calc(100cqh * 2 / 3), 288px); }
+}
+.batch-preview-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
