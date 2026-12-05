@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { lookup } from "node:dns/promises";
+import { request as httpsRequest } from "node:https";
 import { createReadStream } from "node:fs";
 import { mkdtemp, open, readdir, rename, rm, stat } from "node:fs/promises";
 import {
@@ -45,7 +46,7 @@ export function canonicalVideo(value: string): URL {
     }
     if (
       ["instagram.com", "www.instagram.com"].includes(h) &&
-      /^\/(?:reel|reels|p|tv)\/[\w-]+\/?$/.test(p)
+      /^\/(?:(?:reel|reels|p|tv)\/[\w-]+|share\/(?:reel\/)?[\w-]+)\/?$/.test(p)
     )
       return new URL("https://www.instagram.com" + p);
     if (h === "fb.watch" && /^\/[\w-]+\/?$/.test(p))
@@ -89,6 +90,95 @@ export function canonicalVideo(value: string): URL {
     400,
     "VIDEO_URL",
     "Paste a public video link from YouTube, TikTok, Instagram or Facebook.",
+  );
+}
+
+const SHARE_REDIRECT_CODES = new Set([301, 302, 303, 307, 308]);
+
+function sharePlatform(url: URL): "Facebook" | "Instagram" | undefined {
+  if (
+    url.hostname === "fb.watch" ||
+    (url.hostname === "www.facebook.com" &&
+      /^\/share\/[rv]\//.test(url.pathname))
+  )
+    return "Facebook";
+  if (
+    url.hostname === "www.instagram.com" &&
+    url.pathname.startsWith("/share/")
+  )
+    return "Instagram";
+  return undefined;
+}
+
+async function shareHead(
+  url: URL,
+  signal: AbortSignal,
+): Promise<{ status: number; location?: string }> {
+  const addresses = await lookup(url.hostname, { all: true });
+  signal.throwIfAborted();
+  const address = addresses[0];
+  if (!address || addresses.some((x) => !isPublicAddress(x.address)))
+    throw new Error("Invalid public address");
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest(
+      url,
+      {
+        method: "HEAD",
+        headers: { "User-Agent": "CropOtter/1.0" },
+        agent: false,
+        signal,
+        family: address.family,
+        maxHeaderSize: 16 * 1024,
+        lookup: (_hostname, _options, callback) =>
+          callback(null, address.address, address.family),
+      },
+      (response) => {
+        resolve({
+          status: response.statusCode ?? 0,
+          location: response.headers.location,
+        });
+        response.destroy();
+      },
+    );
+    req.once("error", reject);
+    req.end();
+  });
+}
+
+export async function resolveSharedVideo(
+  original: URL,
+  signal: AbortSignal,
+  head = shareHead,
+): Promise<URL> {
+  const platform = sharePlatform(original);
+  if (!platform) return original;
+  const targetHost =
+    platform === "Facebook" ? "www.facebook.com" : "www.instagram.com";
+  const bounded = AbortSignal.any([signal, AbortSignal.timeout(6_000)]);
+  let url = original;
+  try {
+    for (let i = 0; i < 3; i++) {
+      bounded.throwIfAborted();
+      const { status, location } = await head(url, bounded);
+      bounded.throwIfAborted();
+      if (!SHARE_REDIRECT_CODES.has(status) || !location) break;
+      const destination = canonicalVideo(new URL(location, url).href);
+      const next = sharePlatform(destination);
+      if (next === platform) {
+        url = destination;
+      } else if (!next && destination.hostname === targetHost) {
+        return destination;
+      } else {
+        break;
+      }
+    }
+  } catch {
+    signal.throwIfAborted();
+  }
+  throw new LinkError(
+    422,
+    "VIDEO_SHARE_UNAVAILABLE",
+    `${platform} didn’t return a public video for this share link. Check that the post is public, or paste its direct Reel or video URL.`,
   );
 }
 
@@ -192,6 +282,7 @@ async function extract(
   max: number,
   onStage?: (stage: Stage) => void,
 ) {
+  const video = await resolveSharedVideo(url, signal);
   const gateway = await proxy(max);
   try {
     signal.throwIfAborted();
@@ -248,7 +339,7 @@ async function extract(
           "--output",
           "video.%(ext)s",
           "--",
-          url.href,
+          video.href,
         ],
         {
           cwd: dir,
@@ -464,7 +555,8 @@ async function normalizeVideo(
               "-c:v",
               "libx264",
               "-preset",
-              "veryfast",
+              // Long VP9 reels can exceed the encode budget on one CPU.
+              input.duration > 45 ? "ultrafast" : "veryfast",
               "-crf",
               "22",
               "-profile:v",

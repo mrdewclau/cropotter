@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { allowedVideoHost, canonicalVideo } from "../server/video.js";
+import {
+  allowedVideoHost,
+  canonicalVideo,
+  resolveSharedVideo,
+} from "../server/video.js";
 describe("video URL scope", () => {
   it.each([
     [
@@ -176,4 +180,73 @@ it("distinguishes VP9-in-MP4 from Apple-friendly picture and audio", () => {
   expect(() =>
     inspectVideoProbe(JSON.stringify({ ...data, format: { duration: "601" } })),
   ).toThrow(/10-minute/);
+});
+
+describe("public Facebook share redirects", () => {
+  const signal = new AbortController().signal;
+  const share = canonicalVideo(
+    "https://www.facebook.com/share/r/Example/?tracking=secret",
+  );
+  it("expands the share URL to the direct Reel without tracking parameters", async () => {
+    const resolved = await resolveSharedVideo(share, signal, async (url) => {
+      expect(url.href).toBe("https://www.facebook.com/share/r/Example/");
+      return { status: 302, location: "/reel/1234567890/?tracking=discard" };
+    });
+    expect(resolved.href).toBe("https://www.facebook.com/reel/1234567890/");
+  });
+  it("handles a Facebook short link going through a share page", async () => {
+    const short = canonicalVideo("https://fb.watch/Example/");
+    const seen: string[] = [];
+    const resolved = await resolveSharedVideo(short, signal, async (url) => {
+      seen.push(url.hostname);
+      return {
+        status: 302,
+        location:
+          url.hostname === "fb.watch" ? share.href : "/watch/?v=1234567890",
+      };
+    });
+    expect(seen).toEqual(["fb.watch", "www.facebook.com"]);
+    expect(resolved.href).toBe("https://www.facebook.com/watch/?v=1234567890");
+  });
+  it.each([
+    "/login.php?next=/reel/123",
+    "https://www.instagram.com/reel/Example/",
+    "/share/r/Example/",
+  ])(
+    "does not send a non-video destination or a loop to the downloader (%s)",
+    async (location) => {
+      let requests = 0;
+      await expect(
+        resolveSharedVideo(share, signal, async () => {
+          requests++;
+          return { status: 302, location };
+        }),
+      ).rejects.toMatchObject({ code: "VIDEO_SHARE_UNAVAILABLE" });
+      expect(requests).toBeLessThanOrEqual(3);
+    },
+  );
+});
+
+it("cleans Instagram share URLs into direct Reels with no tracking parameters", async () => {
+  const share = canonicalVideo(
+    "https://instagram.com/share/Example?igsh=discard",
+  );
+  const resolved = await resolveSharedVideo(
+    share,
+    new AbortController().signal,
+    async (url) => {
+      expect(url.href).toBe("https://www.instagram.com/share/Example");
+      return { status: 302, location: "/reel/ReelExample/?evlk=discard" };
+    },
+  );
+  expect(resolved.href).toBe("https://www.instagram.com/reel/ReelExample/");
+});
+it("keeps Instagram's nested share paths and refuses cross-platform handoffs", async () => {
+  const share = canonicalVideo("https://www.instagram.com/share/reel/Example/");
+  await expect(
+    resolveSharedVideo(share, new AbortController().signal, async () => ({
+      status: 302,
+      location: "https://www.facebook.com/reel/123",
+    })),
+  ).rejects.toMatchObject({ code: "VIDEO_SHARE_UNAVAILABLE" });
 });

@@ -19,3 +19,9 @@ On the existing host retain the Compose video overlay. It moves scratch data to 
 ## In-page playback
 
 Open video shows actual checking, fetching and preparation stages with an indeterminate animation rather than an invented percentage. A completed job appears in the page's native player without auto-playing or auto-saving. Separate inline and attachment responses serve the same verified MP4; both support browser byte ranges. The temporary job extends briefly during playback, with a bounded lifetime and transfer budget. No social account is required for supported public content; private posts, login restrictions, paywalls and DRM remain unsupported.
+
+## Public share links
+
+Instagram share links, Facebook Reel/video share links, and Facebook Watch short links are resolved before extraction. CropOtter checks up to three public HTTPS redirects on the originating platform, then uses the canonical post URL without tracking parameters. The redirect checks send no cookies and do not follow sign-in pages, arbitrary hosts or non-video destinations. The same media limits still apply.
+
+When a video longer than 45 seconds needs a VP9-to-H.264 transcode, use a faster encoder preset to stay within the existing single-CPU time budget. Already compatible source streams are unaffected.
