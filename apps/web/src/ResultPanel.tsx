@@ -4,6 +4,7 @@ import { downloadName } from "./lib/downloads.js";
 import type { Conversion } from "./lib/conversion.js";
 import type { AgentDownload } from "./lib/webmcp.js";
 import { Icon } from "./Icon.js";
+import { labelPdfName, useLabelPdf } from "./lib/use-label-pdf.js";
 export function ResultPanel({
   value,
   outputName,
@@ -47,6 +48,8 @@ export function ResultPanel({
     value.prepared.report.status === "needs_review" ||
     value.images.some((i) => i.report.status === "needs_review");
   const allowed = !review || ack;
+  const many = value.images.length > 1;
+  const single = useLabelPdf(value.prepared, selected, allowed && many);
   const pdfFile = useMemo(
     () =>
       new File([new Uint8Array(value.prepared.pdf).buffer], `${stem}.pdf`, {
@@ -104,10 +107,29 @@ export function ResultPanel({
             <span className="preview-dimension side-dimension">6 IN</span>
             <span className="preview-note">EVEN MARGINS. A CLEAN FIT.</span>
           </div>
-          <div className="preview-controls">
+          <div className={`preview-controls${many ? " with-single-pdf" : ""}`}>
             <button className="text-button" onClick={onEdit}>
               <Icon name="crop" size={17} /> Adjust crop
             </button>
+            {many &&
+              (single?.href ? (
+                <a
+                  className="text-button single-label-link"
+                  href={single.href}
+                  download={labelPdfName(stem, selected)}
+                  aria-label="Download this label"
+                >
+                  This label PDF
+                </a>
+              ) : (
+                <span className="single-label-link" role="status">
+                  {allowed
+                    ? single?.failed
+                      ? "PDF unavailable"
+                      : "Preparing PDF…"
+                    : "Check crop first"}
+                </span>
+              ))}
             <div className="label-pages">
               <button
                 className="icon-button"

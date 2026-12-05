@@ -3754,3 +3754,44 @@ summary:focus-visible,
 @media (max-width: 400px) {
   .site-header.has-more-tools nav { gap: clamp(6px, 2vw, 10px); }
 }
+
+/* Selected-page export stays within the existing label preview controls. */
+.preview-controls.with-single-pdf {
+  gap: 4px;
+}
+.single-label-link {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.batch-preview-download {
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+}
+.batch-preview-download .button {
+  min-height: 42px;
+  padding-block: 8px;
+}
+.batch-single-status {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+@media (min-width: 761px) and (max-height: 700px) {
+  .result-workspace:has(.with-single-pdf) .result-actions {
+    gap: 6px;
+  }
+}
+@media (max-width: 380px) {
+  .preview-controls.with-single-pdf > button {
+    white-space: nowrap;
+    font-size: 10px;
+    gap: 4px;
+  }
+  .preview-controls.with-single-pdf > button svg {
+    width: 14px;
+  }
+  .preview-controls.with-single-pdf .label-pages .icon-button {
+    width: 32px;
+  }
+}
