@@ -3395,6 +3395,7 @@ summary:focus-visible,
 }
 .video-player-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
@@ -3403,6 +3404,13 @@ summary:focus-visible,
   margin: 0;
   color: var(--muted);
   font-size: 12px;
+}
+.video-player-actions .video-share-status {
+  order: 1;
+  flex: 1 0 100%;
+}
+.video-share-status:empty {
+  position: absolute;
 }
 .video-player-actions .button {
   white-space: nowrap;
@@ -3442,7 +3450,7 @@ summary:focus-visible,
   }
 }
 @media (max-width: 350px) {
-  .video-player-actions p:not([role="alert"]) {
+  .video-player-actions p:not([role="alert"]):not([role="status"]) {
     display: none;
   }
   .video-player-actions .button {

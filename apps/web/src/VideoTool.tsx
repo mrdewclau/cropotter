@@ -1,3 +1,4 @@
+import { VideoShare } from "./VideoShare";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./Icon.js";
 import {
@@ -658,9 +659,9 @@ export function VideoTool() {
                         </>
                       ) : (
                         <>
-                          <p>Play here or save a copy.</p>
+                          <VideoShare key={result.job} url={result.job + "/preview"} />
                           <a
-                            className="button primary"
+                            className="button secondary"
                             href={result.href}
                             download="cropotter-video.mp4"
                           >
