@@ -1,5 +1,9 @@
 # Pick up CropOtter here
 
+## Original iPhone photos
+
+Fit to Size accepts still HEIC on browsers with a native decoder. See [compatibility and verification](docs/fit-heic.md).
+
 ## Batch PDF upload — 2026-12-04
 
 Select or drop multiple PDFs to prepare one ordered 4 × 6 print file. A bad file can be removed without losing the others, and flagged labels retain crop review and explicit acknowledgement. See [batch verification and rollout](docs/deployment-2026-12-04-batch.md).
