@@ -31,16 +31,24 @@ export function canonicalVideo(value: string): URL {
     const h = u.hostname;
     const p = u.pathname;
     if (
-      ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(
-        h,
-      )
+      [
+        "youtube.com",
+        "www.youtube.com",
+        "m.youtube.com",
+        "music.youtube.com",
+        "youtu.be",
+        "www.youtube-nocookie.com",
+        "youtube-nocookie.com",
+      ].includes(h)
     ) {
       const id =
         h === "youtu.be"
           ? /^\/([\w-]+)\/?$/.exec(p)?.[1]
-          : p === "/watch"
-            ? u.searchParams.get("v")
-            : /^\/(?:shorts|live)\/([\w-]+)\/?$/.exec(p)?.[1];
+          : h.endsWith("youtube-nocookie.com")
+            ? /^\/embed\/([\w-]+)\/?$/.exec(p)?.[1]
+            : /^\/watch\/?$/.test(p)
+              ? u.searchParams.get("v")
+              : /^\/(?:shorts|live|embed)\/([\w-]+)\/?$/.exec(p)?.[1];
       if (id && /^[\w-]{11}$/.test(id))
         return new URL(`https://www.youtube.com/watch?v=${id}`);
     }
@@ -78,11 +86,10 @@ export function canonicalVideo(value: string): URL {
       /^\/[\w-]+\/?$/.test(p)
     )
       return new URL("https://" + h + p);
-    if (
-      ["tiktok.com", "www.tiktok.com", "m.tiktok.com"].includes(h) &&
-      /^\/(?:@[\w.-]+\/video\/\d+|t\/[\w-]+)\/?$/.test(p)
-    )
-      return new URL("https://www.tiktok.com" + p);
+    if (["tiktok.com", "www.tiktok.com", "m.tiktok.com"].includes(h)) {
+      if (/^\/(?:@[\w.-]+\/video\/\d+|t\/[\w-]+)\/?$/.test(p))
+        return new URL("https://www.tiktok.com" + p);
+    }
   } catch {
     /* Give all malformed links the same message. */
   }
@@ -110,9 +117,10 @@ function sharePlatform(url: URL): "Facebook" | "Instagram" | undefined {
   return undefined;
 }
 
-async function shareHead(
+async function shareHeaders(
   url: URL,
   signal: AbortSignal,
+  method: "HEAD" | "GET",
 ): Promise<{ status: number; location?: string }> {
   const addresses = await lookup(url.hostname, { all: true });
   signal.throwIfAborted();
@@ -123,7 +131,7 @@ async function shareHead(
     const req = httpsRequest(
       url,
       {
-        method: "HEAD",
+        method,
         headers: { "User-Agent": "CropOtter/1.0" },
         agent: false,
         signal,
@@ -148,7 +156,7 @@ async function shareHead(
 export async function resolveSharedVideo(
   original: URL,
   signal: AbortSignal,
-  head = shareHead,
+  readHeaders = shareHeaders,
 ): Promise<URL> {
   const platform = sharePlatform(original);
   if (!platform) return original;
@@ -159,8 +167,11 @@ export async function resolveSharedVideo(
   try {
     for (let i = 0; i < 3; i++) {
       bounded.throwIfAborted();
-      const { status, location } = await head(url, bounded);
+      let response = await readHeaders(url, bounded, "HEAD");
+      if ([200, 405, 501].includes(response.status))
+        response = await readHeaders(url, bounded, "GET");
       bounded.throwIfAborted();
+      const { status, location } = response;
       if (!SHARE_REDIRECT_CODES.has(status) || !location) break;
       const destination = canonicalVideo(new URL(location, url).href);
       const next = sharePlatform(destination);
@@ -314,6 +325,12 @@ async function extract(
           "!is_live & !was_live & duration <=? 600",
           "--format",
           [
+            // Prefer compatible video and audio at a useful size. Fall back
+            // to the existing formats when the platform only supplies VP9.
+            "b[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][acodec~='^(mp4a|aac)'][height>=360][width>=360][height<=720]",
+            "b[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][acodec~='^(mp4a|aac)'][height>=360][width>=360][width<=720]",
+            "bv[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][height>=360][width>=360][height<=720]+ba[ext=m4a][protocol=https][acodec~='^(mp4a|aac)']",
+            "bv[ext=mp4][protocol=https][vcodec~='^(avc1|h264)'][height>=360][width>=360][width<=720]+ba[ext=m4a][protocol=https][acodec~='^(mp4a|aac)']",
             "b[ext=mp4][protocol=https][height<=720]",
             "b[ext=mp4][protocol=https][width<=720]",
             "bv[ext=mp4][protocol=https][height<=720]+ba[ext=m4a][protocol=https]",

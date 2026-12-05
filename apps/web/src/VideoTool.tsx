@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./Icon.js";
+import {
+  retryDelaySeconds,
+  videoUrlFromPaste,
+  waitForVideo,
+} from "./video-recovery.js";
 
 const SOURCES = ["YouTube", "Instagram", "Facebook", "TikTok"];
 const PHASES = ["checking", "fetching", "preparing"] as const;
@@ -25,17 +30,20 @@ type Result = {
   href?: string;
   phase?: Phase;
   encodedPercent?: number;
+  reconnecting?: boolean;
   job?: string;
 };
 
 function VideoProgress({
   phase,
   encodedPercent,
+  reconnecting,
   onCancel,
   cancelButton,
 }: {
   phase: Phase;
   encodedPercent?: number;
+  reconnecting?: boolean;
   onCancel: () => void;
   cancelButton: React.Ref<HTMLButtonElement>;
 }) {
@@ -153,11 +161,19 @@ function VideoProgress({
         </svg>
         <div className="video-studio-copy">
           <div role="status" aria-atomic="true">
-            <h2>{isEncoding ? "Optimizing for playback…" : title}</h2>
+            <h2>
+              {reconnecting
+                ? "Reconnecting…"
+                : isEncoding
+                  ? "Optimizing for playback…"
+                  : title}
+            </h2>
             <p>
-              {isEncoding
-                ? "Converting to an MP4 your browser can play."
-                : detail}
+              {reconnecting
+                ? "Keeping your place in the same video job."
+                : isEncoding
+                  ? "Converting to an MP4 your browser can play."
+                  : detail}
             </p>
           </div>
           {phase === "preparing" && (
@@ -213,6 +229,24 @@ export function VideoTool() {
       field.current?.focus();
   }, [result.kind, result.message]);
   const [playbackError, setPlaybackError] = useState(false);
+  const [previewExpired, setPreviewExpired] = useState(false);
+  const [retryUntil, setRetryUntil] = useState(0);
+  const [retrySeconds, setRetrySeconds] = useState(0);
+
+  useEffect(() => {
+    if (!retryUntil) return;
+    const refresh = () => {
+      const remaining = Math.max(
+        0,
+        Math.ceil((retryUntil - Date.now()) / 1000),
+      );
+      setRetrySeconds(remaining);
+      if (!remaining) setRetryUntil(0);
+    };
+    refresh();
+    const interval = window.setInterval(refresh, 250);
+    return () => window.clearInterval(interval);
+  }, [retryUntil]);
   const dialog = useRef<HTMLDialogElement>(null);
   const [details, setDetails] = useState<"help" | "privacy">("help");
 
@@ -228,6 +262,19 @@ export function VideoTool() {
     };
   }, []);
 
+  async function checkPreview(job: string) {
+    try {
+      const status = await fetch(job, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(4000),
+      });
+      if (status.status === 404 && activeJob.current === job)
+        setPreviewExpired(true);
+    } catch {
+      // Unreachable is not the same as expired.
+    }
+  }
+
   useEffect(() => {
     const job = result.job;
     if (!job) return;
@@ -241,26 +288,42 @@ export function VideoTool() {
         void fetch(job + "/lease", { method: "POST" }).catch(() => undefined);
     };
     player.current?.addEventListener("play", renew);
+    const checkVisible = () => {
+      if (document.visibilityState === "visible") void checkPreview(job);
+    };
     const interval = window.setInterval(renew, 35_000);
+    const expiryCheck = window.setInterval(checkVisible, 12_000);
+    document.addEventListener("visibilitychange", checkVisible);
     const video = player.current;
     return () => {
       window.clearInterval(interval);
+      window.clearInterval(expiryCheck);
+      document.removeEventListener("visibilitychange", checkVisible);
       video?.removeEventListener("play", renew);
     };
   }, [result.job]);
 
-  function clearPreview(focus = false) {
-    if (result.job)
-      void fetch(result.job, { method: "DELETE", keepalive: true }).catch(
-        () => undefined,
-      );
+  function releasePreview(job?: string) {
+    if (!job) return Promise.resolve();
+    if (activeJob.current === job) activeJob.current = null;
+    return fetch(job, {
+      method: "DELETE",
+      keepalive: true,
+      signal: AbortSignal.timeout(2500),
+    }).then(
+      () => undefined,
+      () => undefined,
+    );
+  }
+
+  function clearPreview() {
+    void releasePreview(result.job);
     setPlaybackError(false);
-    if (focus) {
-      setResult({ kind: "idle" });
-      submittedUrl.current = "";
-      if (field.current) field.current.value = "";
-      requestAnimationFrame(() => field.current?.focus());
-    }
+    setPreviewExpired(false);
+    setResult({ kind: "idle" });
+    submittedUrl.current = "";
+    if (field.current) field.current.value = "";
+    requestAnimationFrame(() => field.current?.focus());
   }
 
   function showDetails(section: "help" | "privacy") {
@@ -268,19 +331,34 @@ export function VideoTool() {
     dialog.current?.showModal();
   }
 
-  async function download(event: FormEvent<HTMLFormElement>) {
+  function download(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (request.current) return;
-    const url = String(
+    const pasted = String(
       new FormData(event.currentTarget).get("url") ?? "",
     ).trim();
+    void openVideo(pasted);
+  }
+
+  async function openVideo(pasted: string) {
+    if (request.current || Date.now() < retryUntil) return;
+    let url: string;
+    try {
+      url = videoUrlFromPaste(pasted);
+    } catch (error) {
+      setResult({ kind: "error", message: (error as Error).message });
+      return;
+    }
     submittedUrl.current = url;
     const controller = new AbortController();
     request.current = controller;
-    activeJob.current = null;
-    clearPreview();
+    const previousJob = result.job;
+    setPlaybackError(false);
+    setPreviewExpired(false);
     setResult({ kind: "working", phase: "checking" });
+    let job: string | undefined;
+    let completed = false;
     try {
+      await releasePreview(previousJob);
       const response = await fetch("/api/video-jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -288,6 +366,14 @@ export function VideoTool() {
         signal: controller.signal,
       });
       const initial = await response.json().catch(() => ({}));
+      if (response.status === 429) {
+        const seconds = retryDelaySeconds(response.headers.get("Retry-After"));
+        setRetrySeconds(seconds);
+        setRetryUntil(Date.now() + seconds * 1000);
+        throw new Error(
+          "CropOtter is preparing another video. Your link is still here.",
+        );
+      }
       if (
         !response.ok ||
         typeof initial.id !== "string" ||
@@ -298,48 +384,84 @@ export function VideoTool() {
             ? initial.message
             : "Couldn't download this video.",
         );
-      const job = "/api/video-jobs/" + initial.id;
+
+      job = "/api/video-jobs/" + initial.id;
       activeJob.current = job;
       const deadline = Date.now() + 155_000;
+      let failures = 0;
       for (;;) {
         controller.signal.throwIfAborted();
-        const status = await fetch(job, {
-          signal: controller.signal,
-          cache: "no-store",
-        });
-        const result = await status.json().catch(() => ({}));
-        if (status.ok && result.state === "ready") break;
-        if (!status.ok || result.state !== "preparing")
+        const remaining = deadline - Date.now();
+        if (remaining <= 0)
           throw new Error(
-            typeof result.message === "string"
-              ? result.message
-              : "Couldn't download this video.",
+            failures
+              ? "Couldn’t reconnect before this video job timed out. Your link is still here."
+              : "This video took too long. Try a shorter public video.",
           );
-        const phase = PHASES.find((p) => p === result.phase);
-        if (phase) {
-          const percent = result.encodedPercent;
-          const encodedPercent =
-            phase === "preparing" &&
-            Number.isInteger(percent) &&
-            percent >= 0 &&
-            percent <= 99
-              ? Number(percent)
-              : undefined;
+        let status: Response | undefined;
+        try {
+          status = await fetch(job, {
+            signal: AbortSignal.any([
+              controller.signal,
+              AbortSignal.timeout(Math.min(6000, remaining)),
+            ]),
+            cache: "no-store",
+          });
+        } catch {
+          controller.signal.throwIfAborted();
+        }
+        if (!status || [408, 429, 500, 502, 503, 504].includes(status.status)) {
+          failures++;
           setResult((previous) =>
-            previous.kind === "working" &&
-            (previous.phase !== phase ||
-              previous.encodedPercent !== encodedPercent)
-              ? { kind: "working", phase, encodedPercent }
+            previous.kind === "working" && !previous.reconnecting
+              ? { ...previous, reconnecting: true }
               : previous,
           );
+          const delay = Math.min(8000, 1200 * 2 ** Math.min(3, failures - 1));
+          if (Date.now() < deadline)
+            await waitForVideo(
+              Math.min(delay, deadline - Date.now()),
+              controller.signal,
+            );
+          continue;
         }
-        if (Date.now() >= deadline)
+
+        failures = 0;
+        const ticket = await status.json().catch(() => ({}));
+        if (status.ok && ticket.state === "ready") break;
+        if (!status.ok || ticket.state !== "preparing")
           throw new Error(
-            "This video took too long. Try a shorter public video.",
+            typeof ticket.message === "string"
+              ? ticket.message
+              : "Couldn't download this video.",
           );
-        await new Promise<void>((resolve) => setTimeout(resolve, 1200));
+
+        const phase = PHASES.find((p) => p === ticket.phase);
+        const percent = ticket.encodedPercent;
+        const encodedPercent =
+          phase === "preparing" &&
+          Number.isInteger(percent) &&
+          percent >= 0 &&
+          percent <= 99
+            ? Number(percent)
+            : undefined;
+        setResult((previous) =>
+          previous.kind === "working" &&
+          (previous.reconnecting ||
+            (phase &&
+              (previous.phase !== phase ||
+                previous.encodedPercent !== encodedPercent)))
+            ? {
+                kind: "working",
+                phase: phase ?? previous.phase,
+                encodedPercent,
+              }
+            : previous,
+        );
+        await waitForVideo(1200, controller.signal);
       }
       controller.signal.throwIfAborted();
+      completed = true;
       setResult({
         kind: "ready",
         message: "Video ready to watch.",
@@ -356,12 +478,7 @@ export function VideoTool() {
             : "Couldn't download this video.",
       });
     } finally {
-      if (controller.signal.aborted && activeJob.current)
-        void fetch(activeJob.current, {
-          method: "DELETE",
-          keepalive: true,
-        }).catch(() => undefined);
-      activeJob.current = null;
+      if (!completed) void releasePreview(job);
       request.current = null;
     }
   }
@@ -412,6 +529,7 @@ export function VideoTool() {
               <VideoProgress
                 phase={result.phase ?? "checking"}
                 encodedPercent={result.encodedPercent}
+                reconnecting={result.reconnecting}
                 onCancel={() => request.current?.abort()}
                 cancelButton={cancelButton}
               />
@@ -439,9 +557,9 @@ export function VideoTool() {
                         id="video-url"
                         name="url"
                         defaultValue={submittedUrl.current}
-                        type="url"
+                        type="text"
                         required
-                        maxLength={2048}
+                        maxLength={4096}
                         inputMode="url"
                         autoComplete="off"
                         spellCheck={false}
@@ -456,8 +574,15 @@ export function VideoTool() {
                           <li key={name}>{name}</li>
                         ))}
                       </ul>
-                      <button className="button primary" type="submit">
-                        Open video <Icon name="arrow" size={18} />
+                      <button
+                        className="button primary"
+                        type="submit"
+                        disabled={retrySeconds > 0}
+                      >
+                        {retrySeconds
+                          ? `Try again in ${retrySeconds}s`
+                          : "Open video"}{" "}
+                        <Icon name="arrow" size={18} />
                       </button>
                       <p
                         className={
@@ -490,38 +615,59 @@ export function VideoTool() {
                         type="button"
                         className="text-button"
                         ref={readyButton}
-                        onClick={() => clearPreview(true)}
+                        onClick={clearPreview}
                       >
                         New link
                       </button>
                     </div>
                     <div className="video-playback-frame">
-                      <video
-                        ref={player}
-                        src={result.job + "/preview"}
-                        controls
-                        playsInline
-                        preload="metadata"
-                        aria-label="Video player"
-                        onError={() => setPlaybackError(true)}
-                      />
+                      {previewExpired ? (
+                        <div className="video-expired">
+                          <p role="status">
+                            This preview expired. Reopen it from the same link.
+                          </p>
+                        </div>
+                      ) : (
+                        <video
+                          ref={player}
+                          src={result.job + "/preview"}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          aria-label="Video player"
+                          onError={() => {
+                            setPlaybackError(true);
+                            if (result.job) void checkPreview(result.job);
+                          }}
+                        />
+                      )}
                     </div>
                     <div className="video-player-actions">
-                      {playbackError ? (
-                        <p role="alert">
-                          This preview couldn’t play. Try downloading it or
-                          opening the link again.
-                        </p>
+                      {previewExpired || playbackError ? (
+                        <>
+                          {!previewExpired && (
+                            <p role="alert">This preview couldn’t play.</p>
+                          )}
+                          <button
+                            className="button primary"
+                            type="button"
+                            onClick={() => void openVideo(submittedUrl.current)}
+                          >
+                            Reopen video <Icon name="arrow" size={18} />
+                          </button>
+                        </>
                       ) : (
-                        <p>Play here or save a copy.</p>
+                        <>
+                          <p>Play here or save a copy.</p>
+                          <a
+                            className="button primary"
+                            href={result.href}
+                            download="cropotter-video.mp4"
+                          >
+                            Download MP4 <Icon name="download" size={18} />
+                          </a>
+                        </>
                       )}
-                      <a
-                        className="button primary"
-                        href={result.href}
-                        download="cropotter-video.mp4"
-                      >
-                        Download MP4 <Icon name="download" size={18} />
-                      </a>
                     </div>
                   </section>
                 ) : (

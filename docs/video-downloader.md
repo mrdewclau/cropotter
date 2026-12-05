@@ -27,3 +27,9 @@ Instagram share links, Facebook Reel/video share links, and Facebook Watch short
 When a video longer than 45 seconds needs a VP9-to-H.264 transcode, use a faster encoder preset to stay within the existing single-CPU time budget. Already compatible source streams are unaffected.
 
 The preparation screen reports measured conversion progress when FFmpeg is encoding a new MP4. The number reflects processed media time divided by the verified source duration; it is not an ETA or a download percentage. It stays below 100% until the finished file passes the existing checks and the player replaces the progress view. Jobs not encoding are indeterminate.
+
+## Recovery and link intake
+
+The paste box accepts a single video link copied with surrounding text, or a known platform link without a scheme. Multiple links are not guessed. Known public YouTube embed and Music aliases are normalized to the existing extractor. TikTok player/embed URLs are not accepted until a reliable public conversion path is verified. A public share URL may get a same-platform GET header check if HEAD returns a landing response or is unsupported; the body is not consumed, and access refusals are not retried. Arbitrary shorteners, account walls and download restrictions remain unsupported.
+
+Transient polling failures keep the existing video ticket and back off while showing a reconnecting state. The app does not resubmit the initial download automatically. A busy response shows the server's retry delay. An expired player can be reopened from the original link without pasting it again. The format selector prefers compatible H.264/AAC at usable resolutions before using the existing fallback, so compatible streams avoid unnecessary re-encoding.

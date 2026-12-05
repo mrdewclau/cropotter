@@ -260,3 +260,51 @@ it("reports measured FFmpeg timestamps monotonically and never marks the file re
   progress("out_time_us=80000000\nprogress=end\n");
   expect(values).toEqual([0, 25, 99]);
 });
+
+it.each([
+  [
+    "https://www.youtube-nocookie.com/embed/BaW_jenozKc?rel=0",
+    "https://www.youtube.com/watch?v=BaW_jenozKc",
+  ],
+  [
+    "https://www.youtube.com/embed/BaW_jenozKc",
+    "https://www.youtube.com/watch?v=BaW_jenozKc",
+  ],
+  [
+    "https://music.youtube.com/watch/?v=BaW_jenozKc",
+    "https://www.youtube.com/watch?v=BaW_jenozKc",
+  ],
+])("normalizes known embeds and aliases: %s", (url, expected) => {
+  expect(canonicalVideo(url).href).toBe(expected);
+});
+
+it("uses bounded GET when a public share link does not give a HEAD redirect", async () => {
+  const calls: string[] = [];
+  const url = await resolveSharedVideo(
+    canonicalVideo("https://fb.watch/Example/"),
+    new AbortController().signal,
+    async (_url, _signal, method) => {
+      calls.push(method);
+      return method === "HEAD"
+        ? { status: 405 }
+        : { status: 302, location: "https://www.facebook.com/reel/123456/" };
+    },
+  );
+  expect(calls).toEqual(["HEAD", "GET"]);
+  expect(url.href).toBe("https://www.facebook.com/reel/123456/");
+});
+
+it("does not retry a refused share request as GET", async () => {
+  const calls: string[] = [];
+  await expect(
+    resolveSharedVideo(
+      canonicalVideo("https://www.instagram.com/share/Example"),
+      new AbortController().signal,
+      async (_url, _signal, method) => {
+        calls.push(method);
+        return { status: 403 };
+      },
+    ),
+  ).rejects.toMatchObject({ code: "VIDEO_SHARE_UNAVAILABLE" });
+  expect(calls).toEqual(["HEAD"]);
+});
