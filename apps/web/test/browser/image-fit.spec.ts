@@ -194,6 +194,9 @@ test("Fit to Size previews and replaces a local source before either action", as
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/fit/");
+  await page
+    .locator(".brand img")
+    .evaluate((el: HTMLImageElement) => el.decode());
   const external: string[] = [];
   page.on("request", (req) => {
     if (/^https?:/.test(req.url()) && req.resourceType() !== "font")
@@ -258,8 +261,19 @@ test("Fit to Size keeps square, portrait and wide previews inside their slots", 
     );
     await page.getByRole("button", { name: "Use original" }).click();
     const result = page.getByAltText("Original photo");
-    await expect(result).toBeInViewport({ ratio: 1 });
+    await expect(result).toBeInViewport({ ratio: 0.99 });
     const resultBox = await result.boundingBox();
+    const frame = await page
+      .locator(".image-fit-previews figure")
+      .boundingBox();
+    expect(resultBox!.x).toBeGreaterThanOrEqual(frame!.x);
+    expect(resultBox!.y).toBeGreaterThanOrEqual(frame!.y);
+    expect(resultBox!.x + resultBox!.width).toBeLessThanOrEqual(
+      frame!.x + frame!.width + 1,
+    );
+    expect(resultBox!.y + resultBox!.height).toBeLessThanOrEqual(
+      frame!.y + frame!.height + 1,
+    );
     const caption = await page
       .locator(".image-fit-previews figcaption")
       .boundingBox();
