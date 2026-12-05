@@ -437,7 +437,8 @@ test("keeps multiple selected crops as separate labels", async ({ page }) => {
   await expect(dialog.locator(".crop-box")).toHaveCount(2);
   await dialog.getByRole("button", { name: "Use these crops" }).click();
   await page.getByLabel("I’ve checked the crop and all label details.").check();
-  await checkPdf(await download(page, page.locator('a[download$=".pdf"]')), 2);
+  const fullPdf = page.getByRole("link", { name: "Download PDF", exact: true });
+  await checkPdf(await download(page, fullPdf), 2);
 });
 
 test("prefills a suggested crop and can restore every original box", async ({
