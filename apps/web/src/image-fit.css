@@ -439,3 +439,11 @@
     gap: 5px;
   }
 }
+@media (max-width: 355px) {
+  .image-fit-actions.has-share .image-fit-download svg {
+    display: none;
+  }
+  .image-fit-actions.has-share .image-fit-download {
+    white-space: nowrap;
+  }
+}

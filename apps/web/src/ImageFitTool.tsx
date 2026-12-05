@@ -458,7 +458,7 @@ export function ImageFitTool() {
                     {output && (
                       <a
                         ref={download}
-                        className={`button ${canShare ? "secondary" : "primary"}`}
+                        className={`button image-fit-download ${canShare ? "secondary" : "primary"}`}
                         href={output.url}
                         download={output.filename}
                       >
