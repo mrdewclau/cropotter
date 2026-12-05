@@ -519,6 +519,46 @@ test("failed pre-staging still leaves playback and download available", async ({
   await expect(page.getByRole("link", { name: "Download MP4" })).toBeVisible();
 });
 
+test("opening a new link aborts the old share buffer", async ({ page }) => {
+  const job = "**/api/video-jobs/" + "e".repeat(48);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", { value: async () => {} });
+    Object.defineProperty(navigator, "canShare", { value: () => true });
+    const originalFetch = window.fetch;
+    window.fetch = (input, init) => {
+      if (typeof input !== "string" || !input.endsWith("/preview"))
+        return originalFetch(input, init);
+      document.body.dataset.stage = "started";
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          document.body.dataset.stage = "aborted";
+          reject(new DOMException("Canceled", "AbortError"));
+        });
+      });
+    };
+  });
+  await page.route("**/api/video-jobs", (route) =>
+    route.fulfill({ status: 202, json: { id: "e".repeat(48) } }),
+  );
+  await page.route(job, (route) => route.fulfill({ json: { state: "ready" } }));
+  await page.route(job + "/preview", (route) =>
+    route.fulfill({
+      path: "apps/web/public/share/cropotter-preview-v1.mp4",
+      contentType: "video/mp4",
+    }),
+  );
+  await page.goto("/video/");
+  await page.getByLabel("Video link").fill("https://youtu.be/BaW_jenozKc");
+  await page.getByRole("button", { name: "Open video" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-stage", "started");
+  await page.getByRole("button", { name: "New link" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-stage", "aborted");
+  await expect(page.getByRole("button", { name: "Save or Share" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByLabel("Video link")).toBeFocused();
+});
+
 test("More opens both tools without shifting or scrolling the workspace", async ({
   page,
 }) => {
