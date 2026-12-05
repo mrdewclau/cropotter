@@ -2,12 +2,18 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
-async function upload(page: Page, mime = "image/png", quality?: number) {
+async function upload(
+  page: Page,
+  mime = "image/png",
+  quality?: number,
+  width = 500,
+  height = 300,
+) {
   const encoded = await page.evaluate(
-    ({ type, quality }) => {
+    ({ type, quality, width, height }) => {
       const canvas = document.createElement("canvas");
-      canvas.width = 500;
-      canvas.height = 300;
+      canvas.width = width;
+      canvas.height = height;
       const ctx = canvas.getContext("2d")!;
       const image = ctx.createImageData(canvas.width, canvas.height);
       let seed = 1234;
@@ -21,7 +27,7 @@ async function upload(page: Page, mime = "image/png", quality?: number) {
       ctx.putImageData(image, 0, 0);
       return canvas.toDataURL(type, quality).split(",")[1]!;
     },
-    { type: mime, quality },
+    { type: mime, quality, width, height },
   );
   const uploaded = Buffer.from(encoded, "base64");
   await page.getByLabel("Choose or drop a photo").setInputFiles({
@@ -211,4 +217,57 @@ test("Fit to Size previews and replaces a local source before either action", as
   ).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("link", { name: /Download/ })).toHaveCount(0);
   expect(external).toEqual([]);
+});
+
+test("Fit to Size keeps square, portrait and wide previews inside their slots", async ({
+  page,
+}) => {
+  for (const [width, height, photoWidth, photoHeight] of [
+    [393, 670, 722, 724],
+    [393, 670, 400, 900],
+    [320, 568, 740, 260],
+    [640, 360, 340, 950],
+    [1440, 900, 400, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/fit/");
+    await upload(page, "image/jpeg", 0.45, photoWidth, photoHeight);
+    const source = page.getByAltText("Selected photo preview");
+    await expect(source).toBeInViewport({ ratio: 1 });
+    const bounds = await source.boundingBox();
+    const tile = await page.locator(".image-fit-pick").boundingBox();
+    const copy = await page.locator(".fit-pick-copy").boundingBox();
+    expect(bounds!.width).toBeGreaterThan(16);
+    expect(bounds!.height).toBeGreaterThan(16);
+    expect(bounds!.y).toBeGreaterThanOrEqual(tile!.y);
+    expect(bounds!.x).toBeGreaterThanOrEqual(tile!.x);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(
+      tile!.x + tile!.width + 1,
+    );
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(
+      tile!.y + tile!.height + 1,
+    );
+    const overlapsCopy =
+      bounds!.x < copy!.x + copy!.width &&
+      bounds!.x + bounds!.width > copy!.x + 1 &&
+      bounds!.y < copy!.y + copy!.height &&
+      bounds!.y + bounds!.height > copy!.y + 1;
+    expect(overlapsCopy).toBe(false);
+    expect(await source.evaluate((el) => getComputedStyle(el).objectFit)).toBe(
+      "contain",
+    );
+    await page.getByRole("button", { name: "Use original" }).click();
+    const result = page.getByAltText("Original photo");
+    await expect(result).toBeInViewport({ ratio: 1 });
+    const resultBox = await result.boundingBox();
+    const caption = await page
+      .locator(".image-fit-previews figcaption")
+      .boundingBox();
+    expect(resultBox!.y + resultBox!.height).toBeLessThanOrEqual(
+      caption!.y + 1,
+    );
+    await expect(
+      page.getByRole("link", { name: "Download original" }),
+    ).toBeInViewport({ ratio: 1 });
+  }
 });

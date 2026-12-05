@@ -340,7 +340,9 @@ export function ImageFitTool() {
                 {before ? (
                   <div className="image-fit-previews">
                     <figure>
-                      <img src={before.url} alt="Original photo" />
+                      <div className="fit-preview-frame">
+                        <img src={before.url} alt="Original photo" />
+                      </div>
                       <figcaption>
                         <strong>Original</strong>
                         <span>{sizeLabel(before.bytes)}</span>
@@ -351,7 +353,9 @@ export function ImageFitTool() {
                     </figure>
                     {output && !output.unchanged && (
                       <figure>
-                        <img src={output.url} alt="Converted photo" />
+                        <div className="fit-preview-frame">
+                          <img src={output.url} alt="Converted photo" />
+                        </div>
                         <figcaption>
                           <strong>{formats[output.format].label} copy</strong>
                           <span>{sizeLabel(output.bytes)}</span>
@@ -435,11 +439,9 @@ export function ImageFitTool() {
                     }}
                   >
                     {before ? (
-                      <img
-                        className="fit-source-preview"
-                        src={before.url}
-                        alt="Selected photo preview"
-                      />
+                      <span className="fit-preview-frame fit-source-frame">
+                        <img src={before.url} alt="Selected photo preview" />
+                      </span>
                     ) : (
                       <FitMark ready={false} />
                     )}
