@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 test("video page animates processing, previews, and only saves on request", async ({
@@ -14,8 +15,11 @@ test("video page animates processing, previews, and only saves on request", asyn
   await page.route("**/api/video-jobs/" + "a".repeat(48), (route) =>
     route.fulfill({
       json:
-        ++polls === 1
-          ? { state: "preparing", phase: "fetching" }
+        ++polls <= 2
+          ? {
+              state: "preparing",
+              phase: polls === 1 ? "fetching" : "preparing",
+            }
           : { state: "ready" },
     }),
   );
@@ -46,9 +50,13 @@ test("video page animates processing, previews, and only saves on request", asyn
   page.on("download", () => automatic++);
   await page.getByRole("button", { name: "Open video" }).click();
   await expect(page.getByRole("status")).toContainText("Fetching the video");
-  await expect(page.locator(".video-progress-rail > span")).toHaveCSS(
+  await expect(page.locator(".video-studio-stock")).toHaveCSS(
     "animation-name",
-    "video-rail",
+    "studio-transport",
+  );
+  await expect(page.getByRole("status")).toContainText("Preparing playback");
+  await expect(page.locator('[aria-current="step"]')).toContainText(
+    "Prepare playback",
   );
   const player = page.locator("video[controls]");
   await expect(player).toBeVisible();
@@ -150,4 +158,70 @@ test("video controls fit narrow and short screens", async ({ page }) => {
       ),
     ).toBe(true);
   }
+});
+
+test("preparation fills the workspace and remains cancellable without motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const job = "/api/video-jobs/" + "b".repeat(48);
+  await page.route("**/api/video-jobs", (route) =>
+    route.fulfill({ status: 202, json: { id: "b".repeat(48) } }),
+  );
+  let deleted = false;
+  await page.route("**" + job, async (route) => {
+    if (route.request().method() === "DELETE") {
+      deleted = true;
+      await route.fulfill({ status: 204 });
+    } else {
+      await route.fulfill({ json: { state: "preparing", phase: "checking" } });
+    }
+  });
+  await page.goto("/video/");
+  const url = page.getByLabel("Video link");
+  await url.fill("https://youtu.be/BaW_jenozKc");
+  await page.getByRole("button", { name: "Open video" }).click();
+  const studio = page.getByRole("region", { name: "Video preparation" });
+  const cancel = studio.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  await expect(studio.getByRole("status")).toContainText("Checking the link");
+  await expect(studio.locator(".video-studio-scan")).toHaveCSS(
+    "animation-name",
+    "none",
+  );
+  await expect(url).toHaveCount(0);
+  for (const [width, height] of [
+    [320, 568],
+    [390, 664],
+    [667, 375],
+    [1300, 830],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await expect(
+      studio.getByRole("list", { name: "Preparation stages" }),
+    ).toBeInViewport({ ratio: 0.99 }); // WebKit rounds fractional clip edges.
+    const geometry = await studio.evaluate((el) => ({
+      width: el.clientWidth,
+      height: el.clientHeight,
+      scrollWidth: el.scrollWidth,
+      scrollHeight: el.scrollHeight,
+      parentWidth: el.parentElement!.clientWidth,
+      parentHeight: el.parentElement!.clientHeight,
+    }));
+    expect(geometry.width).toBeGreaterThanOrEqual(geometry.parentWidth - 2);
+    expect(geometry.height).toBeGreaterThanOrEqual(geometry.parentHeight - 2);
+    expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.width);
+    expect(geometry.scrollHeight).toBeLessThanOrEqual(geometry.height);
+  }
+  const a11y = await new AxeBuilder({ page })
+    .include(".video-studio")
+    .analyze();
+  expect(a11y.violations).toEqual([]);
+  await page.waitForResponse((response) => response.url().endsWith(job));
+  await cancel.click();
+  await expect(url).toBeFocused();
+  await expect(url).toHaveValue("https://youtu.be/BaW_jenozKc");
+  await expect(page.getByRole("status")).toHaveText("Canceled.");
+  await expect.poll(() => deleted).toBe(true);
 });
