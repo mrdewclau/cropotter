@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("video page prepares and saves an MP4 without navigating", async ({
+test("video page animates processing, previews, and only saves on request", async ({
   page,
 }) => {
   await page.route("**/api/video-jobs", async (route) => {
@@ -10,8 +10,22 @@ test("video page prepares and saves an MP4 without navigating", async ({
     });
     await route.fulfill({ status: 202, json: { id: "a".repeat(48) } });
   });
+  let polls = 0;
   await page.route("**/api/video-jobs/" + "a".repeat(48), (route) =>
-    route.fulfill({ json: { state: "ready" } }),
+    route.fulfill({
+      json:
+        ++polls === 1
+          ? { state: "preparing", phase: "fetching" }
+          : { state: "ready" },
+    }),
+  );
+  await page.route(
+    "**/api/video-jobs/" + "a".repeat(48) + "/preview",
+    (route) =>
+      route.fulfill({
+        path: "apps/web/public/share/cropotter-preview-v1.mp4",
+        contentType: "video/mp4",
+      }),
   );
   await page.route("**/api/video-jobs/" + "a".repeat(48) + "/file", (route) =>
     route.fulfill({
@@ -28,15 +42,33 @@ test("video page prepares and saves an MP4 without navigating", async ({
     page.getByRole("heading", { name: "LET’S SAVE THAT VIDEO." }),
   ).toBeVisible();
   await page.getByLabel("Video link").fill("https://youtu.be/BaW_jenozKc");
-  const [download] = await Promise.all([
+  let automatic = 0;
+  page.on("download", () => automatic++);
+  await page.getByRole("button", { name: "Open video" }).click();
+  await expect(page.getByRole("status")).toContainText("Fetching the video");
+  await expect(page.locator(".video-progress-rail > span")).toHaveCSS(
+    "animation-name",
+    "video-rail",
+  );
+  const player = page.locator("video[controls]");
+  await expect(player).toBeVisible();
+  const playerBox = (await player.boundingBox())!;
+  const headingBox = (await page
+    .getByRole("heading", { name: "VIDEO PREVIEW." })
+    .boundingBox())!;
+  const downloadBox = (await page
+    .getByRole("link", { name: "Download MP4" })
+    .boundingBox())!;
+  expect(headingBox.y + headingBox.height).toBeLessThan(playerBox.y);
+  expect(downloadBox.y).toBeGreaterThan(playerBox.y + playerBox.height);
+  expect(automatic).toBe(0);
+  const [dl] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download MP4" }).click(),
+    page.getByRole("link", { name: "Download MP4" }).click(),
   ]);
-  expect(download.suggestedFilename()).toBe("cropotter-video.mp4");
-  await expect(page.getByRole("status")).toContainText("MP4 ready");
-  await expect(
-    page.getByRole("link", { name: "Save MP4 again" }),
-  ).toBeVisible();
+  expect(dl.suggestedFilename()).toBe("cropotter-video.mp4");
+  await page.getByRole("button", { name: "New link" }).click();
+  await expect(page.getByLabel("Video link")).toBeFocused();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -54,13 +86,11 @@ test("video page explains an unavailable post", async ({ page }) => {
   );
   await page.goto("/video/");
   await page.getByLabel("Video link").fill("https://youtu.be/BaW_jenozKc");
-  await page.getByRole("button", { name: "Download MP4" }).click();
+  await page.getByRole("button", { name: "Open video" }).click();
   await expect(page.getByRole("status")).toHaveText(
     "Couldn't download this video.",
   );
-  await expect(
-    page.getByRole("button", { name: "Download MP4" }),
-  ).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Open video" })).toBeEnabled();
 });
 
 test("More opens a matching video workspace with a clear return to Labels", async ({
@@ -85,7 +115,7 @@ test("More opens a matching video workspace with a clear return to Labels", asyn
   const back = videoNav.getByRole("link", { name: /Labels/i });
   await expect(back).toBeInViewport();
   await expect(
-    video.getByRole("button", { name: "Download MP4" }),
+    video.getByRole("button", { name: "Open video" }),
   ).toBeInViewport();
   await videoNav.getByRole("button", { name: "Privacy" }).click();
   await expect(
@@ -108,7 +138,7 @@ test("video controls fit narrow and short screens", async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/video/");
     await expect(
-      page.getByRole("button", { name: "Download MP4" }),
+      page.getByRole("button", { name: "Open video" }),
     ).toBeInViewport({ ratio: 1 });
     await expect(page.getByLabel("Video link")).toBeInViewport({ ratio: 1 });
     await expect(

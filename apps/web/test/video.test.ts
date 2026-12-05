@@ -129,6 +129,15 @@ it("prepares a 96 MB MP4 and serves seekable bytes without a large JSON payload"
       "bytes 95999996-95999999/96000000",
     );
     expect(await last.text()).toBe("tail");
+    const preview = await fetch(job + "/preview", {
+      headers: { range: "bytes=4-7" },
+    });
+    expect(preview.status).toBe(206);
+    expect(preview.headers.get("content-disposition")).toBe("inline");
+    expect(await preview.text()).toBe("ftyp");
+    const lease = await fetch(job + "/lease", { method: "POST" });
+    expect(lease.status).toBe(204);
+    expect(head.headers.get("content-disposition")).toContain("attachment");
     const bad = await fetch(job + "/file", {
       headers: { range: "bytes=96000000-" },
     });
