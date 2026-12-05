@@ -110,6 +110,19 @@ export function ImageFitTool() {
   const download = useRef<HTMLAnchorElement>(null);
   const resultTitle = useRef<HTMLHeadingElement>(null);
   const showingResult = busy || !!output;
+  let currentCap: number | undefined;
+  if (limited && before) {
+    try {
+      currentCap = checkByteLimit(limit);
+    } catch {
+      /* Invalid input never claims a fit. */
+    }
+  }
+  const withinCap =
+    !!before && currentCap !== undefined && before.bytes <= currentCap;
+  const keepOriginal = withinCap && before.format === format;
+  const capLabel =
+    currentCap === undefined ? "" : `${currentCap / 1_000_000} MB`;
 
   useEffect(() => {
     if (busy) resultTitle.current?.focus({ preventScroll: true });
@@ -320,7 +333,7 @@ export function ImageFitTool() {
                     {busy
                       ? "PREPARING"
                       : output?.unchanged
-                        ? "ALREADY FITS"
+                        ? "NO COMPRESSION NEEDED"
                         : "BEFORE & AFTER"}
                   </span>
                 </div>
@@ -362,7 +375,7 @@ export function ImageFitTool() {
                     {busy
                       ? "Preparing your photo on this device…"
                       : output?.unchanged
-                        ? "Already under the limit. No changes made."
+                        ? "No compression needed. Original kept unchanged."
                         : output && before
                           ? output.bytes === before.bytes
                             ? "Same file size. Original unchanged."
@@ -513,11 +526,28 @@ export function ImageFitTool() {
                         />
                         Fit under a file limit
                       </label>
-                      <p className="fit-mode-note">
-                        {limited
-                          ? "Already fits? Keep the original, without re-encoding."
-                          : "Convert formats without a size limit. The copy may be larger."}
-                      </p>
+                      {withinCap && !error ? (
+                        <div className="fit-cap-notice" aria-live="polite">
+                          <Icon name="check" size={16} />
+                          <span>
+                            <strong>
+                              {keepOriginal
+                                ? "No compression needed"
+                                : "Original is within your limit"}
+                            </strong>
+                            <small>
+                              {sizeLabel(before.bytes)} · {capLabel} limit
+                              {keepOriginal ? "" : " · Format will change"}
+                            </small>
+                          </span>
+                        </div>
+                      ) : (
+                        <p className="fit-mode-note">
+                          {limited
+                            ? "The copy won’t be larger than your original."
+                            : "Convert formats without a size limit. The copy may be larger."}
+                        </p>
+                      )}
                       {error && (
                         <p role="alert" className="image-fit-error">
                           {error}
@@ -529,7 +559,11 @@ export function ImageFitTool() {
                       type="submit"
                       disabled={!before}
                     >
-                      {limited ? "Make it fit" : "Convert photo"}{" "}
+                      {keepOriginal
+                        ? "Use original"
+                        : limited
+                          ? "Make it fit"
+                          : "Convert photo"}{" "}
                       <Icon name="arrow" size={18} />
                     </button>
                   </div>

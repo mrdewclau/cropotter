@@ -6,8 +6,15 @@ export function MoreTools({ videoAvailable }: { videoAvailable: boolean }) {
   const group = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
+  const focusFirst = useRef(false);
   useEffect(() => {
     if (!open) return;
+    if (focusFirst.current) {
+      group.current
+        ?.querySelector<HTMLAnchorElement>("li a")
+        ?.focus({ preventScroll: true });
+      focusFirst.current = false;
+    }
     function dismiss(event: PointerEvent) {
       if (
         event.target instanceof Node &&
@@ -48,7 +55,10 @@ export function MoreTools({ videoAvailable }: { videoAvailable: boolean }) {
         className="text-button more-tools-trigger"
         aria-expanded={open}
         aria-controls={menuId}
-        onClick={() => setOpen((value) => !value)}
+        onClick={(event) => {
+          focusFirst.current = !open && event.detail === 0;
+          setOpen(!open);
+        }}
       >
         More
         <svg

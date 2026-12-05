@@ -445,7 +445,6 @@ test("More opens both tools without shifting or scrolling the workspace", async 
     await more.focus();
     await page.keyboard.press("Enter");
     await expect(more).toHaveAttribute("aria-expanded", "true");
-    await page.keyboard.press("Tab");
     await expect(
       page.getByRole("link", { name: "Video Downloader" }),
     ).toBeFocused();

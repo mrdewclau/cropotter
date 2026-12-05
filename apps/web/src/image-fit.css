@@ -389,3 +389,30 @@
     grid-template-columns: minmax(68px, 105px) minmax(0, 1fr);
   }
 }
+.fit-cap-notice {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 7px;
+  padding: 6px 8px;
+  border-left: 3px solid #3a6650;
+  background: #e8eee4;
+  color: #234936;
+  border-radius: 4px;
+}
+.fit-cap-notice svg {
+  flex: 0 0 auto;
+}
+.fit-cap-notice strong,
+.fit-cap-notice small {
+  display: block;
+}
+.fit-cap-notice strong {
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+.fit-cap-notice small {
+  font-size: 0.72rem;
+  line-height: 1.25;
+  margin-top: 2px;
+}

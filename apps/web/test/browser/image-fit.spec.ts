@@ -127,7 +127,11 @@ test("Fit to Size keeps an already-under-limit JPG byte for byte, with no scroll
     await page.setViewportSize({ width, height });
     await page.goto("/fit/");
     const original = await upload(page, "image/jpeg", 0.42);
-    const make = page.getByRole("button", { name: "Make it fit" });
+    const make = page.getByRole("button", { name: "Use original" });
+    await expect(
+      page.getByText("No compression needed", { exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(/bytes · 2 MB limit/)).toBeVisible();
     await expect(make).toBeInViewport({ ratio: 1 });
     await make.click();
     const save = page.getByRole("link", { name: "Download original" });
@@ -136,7 +140,7 @@ test("Fit to Size keeps an already-under-limit JPG byte for byte, with no scroll
       page.getByRole("button", { name: "Edit settings" }),
     ).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("status")).toContainText(
-      "Already under the limit",
+      "No compression needed",
     );
     const sizes = await page
       .locator(
@@ -198,7 +202,7 @@ test("Fit to Size previews and replaces a local source before either action", as
   await expect(photo).not.toHaveAttribute("src", first!);
   await expect(photo).toBeInViewport({ ratio: 1 });
   await expect(
-    page.getByRole("button", { name: "Make it fit" }),
+    page.getByRole("button", { name: "Use original" }),
   ).toBeInViewport({ ratio: 1 });
   await page.getByLabel("Fit under a file limit").uncheck();
   await expect(photo).toBeInViewport({ ratio: 1 });
