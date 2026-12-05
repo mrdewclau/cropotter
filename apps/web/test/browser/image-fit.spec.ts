@@ -377,3 +377,119 @@ test("Fit to Size keeps direct download when native sharing is unavailable", asy
     page.getByRole("link", { name: "Download original" }),
   ).toBeInViewport({ ratio: 1 });
 });
+
+test("HEIC opens upright and fits to JPG locally where native decoding exists", async ({
+  page,
+}) => {
+  const buffer = await readFile(
+    new URL("../fixtures/orientation.heic", import.meta.url),
+  );
+  const outgoing: string[] = [];
+  for (const [width, height] of [
+    [320, 568],
+    [393, 852],
+    [640, 360],
+    [1024, 640],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/fit/");
+    const native = await page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = "data:image/heic;base64," + data;
+      try {
+        await image.decode();
+        return true;
+      } catch {
+        return false;
+      }
+    }, buffer.toString("base64"));
+    let monitor = (req: { url(): string; resourceType(): string }) => {
+      if (/^https?:/.test(req.url()) && req.resourceType() !== "font")
+        outgoing.push(req.url());
+    };
+    page.on("request", monitor);
+    await page.getByLabel("Choose or drop a photo").setInputFiles({
+      name: "iPhone-original.HEIC",
+      mimeType: "application/octet-stream",
+      buffer,
+    });
+    if (!native) {
+      await expect(page.getByRole("alert")).toContainText(
+        "Try current Safari or a JPG copy.",
+      );
+      await expect(page.getByRole("alert")).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.getByRole("button", { name: "Make it fit" }).isDisabled(),
+      ).toBe(true);
+    } else {
+      const preview = page.getByAltText("Selected photo preview");
+      await expect(preview).toBeInViewport({ ratio: 0.99 });
+      expect(
+        await preview.evaluate((im: HTMLImageElement) => [
+          im.naturalWidth,
+          im.naturalHeight,
+        ]),
+      ).toEqual([256, 384]);
+      await page.getByLabel("Maximum size (MB)").fill("0.004");
+      const make = page.getByRole("button", { name: "Make it fit" });
+      await expect(make).toBeInViewport({ ratio: 1 });
+      await make.click();
+      const save = page.getByRole("link", { name: "Download JPG" });
+      await expect(save).toBeInViewport({ ratio: 1 });
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        save.click(),
+      ]);
+      const bytes = await readFile((await download.path())!);
+      expect(bytes.length).toBeLessThanOrEqual(4000);
+      expect(bytes.readUInt16BE(0)).toBe(0xffd8);
+      expect(download.suggestedFilename()).toBe(
+        "iPhone-original-cropotter.jpg",
+      );
+      const result = page.getByAltText("Converted photo");
+      for (const photo of [page.getByAltText("Original photo"), result]) {
+        const top = await photo.evaluate(async (img: HTMLImageElement) => {
+          await img.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          const ctx = canvas.getContext("2d")!;
+          ctx.drawImage(img, 0, 0);
+          return [0.15, 0.85].map((x) =>
+            Array.from(
+              ctx.getImageData(
+                Math.floor(canvas.width * x),
+                Math.floor(canvas.height * 0.15),
+                1,
+                1,
+              ).data,
+            ).slice(0, 3),
+          );
+        });
+        const [blue, red] = top;
+        expect(blue![2]! - blue![0]!).toBeGreaterThan(60);
+        expect(red![0]! - red![2]!).toBeGreaterThan(60);
+      }
+      expect(
+        await result.evaluate(
+          (im: HTMLImageElement) => im.naturalHeight / im.naturalWidth,
+        ),
+      ).toBeCloseTo(1.5, 1);
+    }
+    const scroll = await page
+      .locator(
+        "html, body, .image-fit-workspace, .image-fit-card, .image-fit-stage",
+      )
+      .evaluateAll((els) =>
+        els.map((el) =>
+          Math.max(
+            el.scrollWidth - el.clientWidth,
+            el.scrollHeight - el.clientHeight,
+          ),
+        ),
+      );
+    expect(Math.max(...scroll)).toBeLessThanOrEqual(1);
+    page.off("request", monitor);
+  }
+  expect(outgoing).toEqual([]);
+});

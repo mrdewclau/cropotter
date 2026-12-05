@@ -1,18 +1,23 @@
+import { heicExtents } from "./heic.js";
+
 export const formats = {
   jpeg: { label: "JPG", mime: "image/jpeg", extension: "jpg" },
   png: { label: "PNG", mime: "image/png", extension: "png" },
   webp: { label: "WebP", mime: "image/webp", extension: "webp" },
 } as const;
 export type ImageFormat = keyof typeof formats;
+export type SourceImageFormat = ImageFormat | "heic";
 export type ImageSize = { width: number; height: number };
 export const MAX_IMAGE_BYTES = 25_000_000;
 const MAX_PIXELS = 24_000_000;
 const MAX_DIMENSION = 8_192;
 const MAX_CANVAS_PIXELS = 16_000_000;
 const MAX_CANVAS_DIMENSION = 4_096;
-const unsupported = "Choose a still JPG, PNG, or WebP photo.";
+const unsupported = "Choose a still JPG, PNG, WebP, or HEIC photo.";
 
-export function sourceInfo(input: ArrayBuffer): ImageSize & { format: ImageFormat } {
+export function sourceInfo(
+  input: ArrayBuffer,
+): ImageSize & { format: SourceImageFormat } {
   const b = new Uint8Array(input);
   const d = new DataView(input);
   const tag = (offset: number, text: string) =>
@@ -41,7 +46,11 @@ export function sourceInfo(input: ArrayBuffer): ImageSize & { format: ImageForma
       if (tag(p, "VP8X") && length >= 10) {
         if (b[data]! & 2) throw new Error(unsupported);
         const u24 = (i: number) => b[i]! | (b[i + 1]! << 8) | (b[i + 2]! << 16);
-        return { width: 1 + u24(data + 4), height: 1 + u24(data + 7), format: "webp" };
+        return {
+          width: 1 + u24(data + 4),
+          height: 1 + u24(data + 7),
+          format: "webp",
+        };
       }
       if (tag(p, "VP8L") && length >= 5 && b[data] === 0x2f) {
         const size = d.getUint32(data + 1, true);
@@ -88,9 +97,24 @@ export function sourceInfo(input: ArrayBuffer): ImageSize & { format: ImageForma
           0xce, 0xcf,
         ].includes(marker)
       )
-        return { width: d.getUint16(p + 5), height: d.getUint16(p + 3), format: "jpeg" };
+        return {
+          width: d.getUint16(p + 5),
+          height: d.getUint16(p + 3),
+          format: "jpeg",
+        };
       p += length;
     }
+  }
+  const extents = heicExtents(d);
+  if (extents) {
+    // Check the full image, auxiliary images and tiles, not just the thumbnail.
+    let largest = extents[0]!;
+    for (const extent of extents) {
+      checkDimensions(extent);
+      if (extent.width * extent.height > largest.width * largest.height)
+        largest = extent;
+    }
+    return { ...largest, format: "heic" };
   }
   throw new Error(unsupported);
 }
@@ -101,7 +125,7 @@ export function sourceSize(input: ArrayBuffer): ImageSize {
 }
 
 export function imageFitPolicy(
-  source: { format: ImageFormat; bytes: number },
+  source: { format: SourceImageFormat; bytes: number },
   outputFormat: ImageFormat,
   limit?: number,
 ): { keepOriginal: boolean; limit?: number; noGrowth: boolean } {

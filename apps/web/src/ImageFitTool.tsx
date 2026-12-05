@@ -10,13 +10,14 @@ import {
   imageFitPolicy,
   type ImageFormat,
   type ImageSize,
+  type SourceImageFormat,
 } from "./lib/image-fit.js";
 import "./image-fit.css";
 
 type Preview = ImageSize & { url: string; bytes: number };
 type Source = Preview & {
   file: File;
-  format: ImageFormat;
+  format: SourceImageFormat;
   image: HTMLImageElement;
 };
 type Output = Preview & {
@@ -162,11 +163,23 @@ export function ImageFitTool() {
         const info = sourceInfo(await file.arrayBuffer());
         if (canceled) return;
         checkDimensions(info);
-        url = URL.createObjectURL(file);
+        const source =
+          info.format === "heic" && file.type !== "image/heic"
+            ? new Blob([file], { type: "image/heic" })
+            : file;
+        url = URL.createObjectURL(source);
         const image = new Image();
         image.src = url;
         await image.decode().catch(() => {
-          throw new Error("This photo couldn’t be opened. Try another file.");
+          throw new Error(
+            info.format === "heic"
+              ? "Can’t open this HEIC here. Try current Safari or a JPG copy."
+              : "This photo couldn’t be opened. Try another file.",
+          );
+        });
+        checkDimensions({
+          width: image.naturalWidth,
+          height: image.naturalHeight,
         });
         if (!canceled)
           setLoaded({
@@ -520,7 +533,7 @@ export function ImageFitTool() {
                       <span className="fit-pick-detail">
                         {file
                           ? `${sizeLabel(file.size)} · Tap to replace`
-                          : "JPG, PNG or WebP · up to 25 MB"}
+                          : "JPG, PNG, WebP or HEIC · 25 MB max"}
                       </span>
                     </span>
                     <input
@@ -528,7 +541,7 @@ export function ImageFitTool() {
                       id="image-fit-file"
                       type="file"
                       aria-label="Choose or drop a photo"
-                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                      accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif"
                       onChange={(event) =>
                         select(event.currentTarget.files?.[0])
                       }
