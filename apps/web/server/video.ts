@@ -245,6 +245,7 @@ async function extract(
             TMPDIR: dir,
             LANG: "C.UTF-8",
             PYTHONDONTWRITEBYTECODE: "1",
+            NODE_OPTIONS: "--max-old-space-size=128",
           },
           stdio: "ignore",
           detached: true,
