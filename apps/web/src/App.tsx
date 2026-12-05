@@ -45,6 +45,15 @@ const PROGRESS: Record<Progress["stage"], string> = {
 type Source = { name: string; bytes: Uint8Array };
 export function App() {
   const updateReady = useUpdateReady();
+  const [videoAvailable, setVideoAvailable] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/video-status", { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((result) => setVideoAvailable(result?.enabled === true))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
   const [batchFiles, setBatchFiles] = useState<File[]>();
   const [linkDraft, setLinkDraft] = useState("");
   const [outputName, setOutputName] = useState("");
@@ -491,7 +500,9 @@ export function App() {
         Skip to label formatter
       </a>
       <div className="site-shell">
-        <header className={`site-header${canUpdate ? " has-update" : ""}`}>
+        <header
+          className={`site-header${canUpdate ? " has-update" : ""}${videoAvailable ? " has-video-tool" : ""}`}
+        >
           <a
             href="#"
             className="brand"
@@ -511,6 +522,37 @@ export function App() {
           </a>
           <span className="header-purpose">YOUR LABELS. READY TO GO.</span>
           <nav aria-label="Main navigation">
+            {videoAvailable && (
+              <a
+                className="video-tool-entry"
+                href="/video/"
+                target="_blank"
+                rel="noopener"
+                aria-label="Video downloader (opens in a new tab)"
+              >
+                <svg
+                  aria-hidden="true"
+                  width="15"
+                  height="15"
+                  viewBox="0 0 18 18"
+                  fill="none"
+                >
+                  <rect
+                    x="2"
+                    y="3.5"
+                    width="14"
+                    height="11"
+                    rx="2"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                  />
+                  <path d="m7 6.5 4 2.5-4 2.5v-5Z" fill="currentColor" />
+                </svg>
+                <span>
+                  Video<span className="video-tool-long"> downloader</span>
+                </span>
+              </a>
+            )}
             {canUpdate && (
               <button
                 className="text-button update-ready"
