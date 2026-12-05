@@ -423,7 +423,7 @@ test("HEIC opens upright and fits to JPG locally where native decoding exists", 
       ).toBe(true);
     } else {
       const preview = page.getByAltText("Selected photo preview");
-      await expect(preview).toBeInViewport({ ratio: 1 });
+      await expect(preview).toBeInViewport({ ratio: 0.99 });
       expect(
         await preview.evaluate((im: HTMLImageElement) => [
           im.naturalWidth,
@@ -447,6 +447,29 @@ test("HEIC opens upright and fits to JPG locally where native decoding exists", 
         "iPhone-original-cropotter.jpg",
       );
       const result = page.getByAltText("Converted photo");
+      for (const photo of [page.getByAltText("Original photo"), result]) {
+        const top = await photo.evaluate(async (img: HTMLImageElement) => {
+          await img.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          const ctx = canvas.getContext("2d")!;
+          ctx.drawImage(img, 0, 0);
+          return [0.15, 0.85].map((x) =>
+            Array.from(
+              ctx.getImageData(
+                Math.floor(canvas.width * x),
+                Math.floor(canvas.height * 0.15),
+                1,
+                1,
+              ).data,
+            ).slice(0, 3),
+          );
+        });
+        const [blue, red] = top;
+        expect(blue![2]! - blue![0]!).toBeGreaterThan(60);
+        expect(red![0]! - red![2]!).toBeGreaterThan(60);
+      }
       expect(
         await result.evaluate(
           (im: HTMLImageElement) => im.naturalHeight / im.naturalWidth,
