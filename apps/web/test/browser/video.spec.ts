@@ -15,10 +15,11 @@ test("video page animates processing, previews, and only saves on request", asyn
   await page.route("**/api/video-jobs/" + "a".repeat(48), (route) =>
     route.fulfill({
       json:
-        ++polls <= 2
+        ++polls <= 3
           ? {
               state: "preparing",
               phase: polls === 1 ? "fetching" : "preparing",
+              encodedPercent: polls === 3 ? 42 : undefined,
             }
           : { state: "ready" },
     }),
@@ -58,6 +59,13 @@ test("video page animates processing, previews, and only saves on request", asyn
   await expect(page.locator('[aria-current="step"]')).toContainText(
     "Prepare playback",
   );
+  await expect(page.getByRole("status")).toContainText(
+    "Optimizing for playback",
+  );
+  await expect(
+    page.getByRole("progressbar", { name: "Video conversion progress" }),
+  ).toHaveAttribute("value", "42");
+  await expect(page.getByText("42% converted")).toBeVisible();
   const player = page.locator("video[controls]");
   await expect(player).toBeVisible();
   const playerBox = (await player.boundingBox())!;

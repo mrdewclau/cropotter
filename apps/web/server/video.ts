@@ -280,7 +280,7 @@ async function extract(
   signal: AbortSignal,
   executable: string,
   max: number,
-  onStage?: (stage: Stage) => void,
+  onStage?: (stage: Stage, encodedPercent?: number) => void,
 ) {
   const video = await resolveSharedVideo(url, signal);
   const gateway = await proxy(max);
@@ -405,7 +405,9 @@ async function extract(
   }
   onStage?.("preparing");
   const output = await verifyOutput(dir, max);
-  await normalizeVideo(output.file, dir, max, signal);
+  await normalizeVideo(output.file, dir, max, signal, (percent) =>
+    onStage?.("preparing", percent),
+  );
 }
 
 type Ready = { file: string; size: number };
@@ -419,6 +421,7 @@ type Job = {
   transfer: boolean;
   attempts: number;
   phase: Stage;
+  encodedPercent?: number;
   previewing: number;
   previewAttempts: number;
   maxExpires?: number;
@@ -510,11 +513,35 @@ async function probeVideo(file: string, signal: AbortSignal) {
   return inspectVideoProbe(stdout);
 }
 
+export function encodeProgressReader(
+  duration: number,
+  report: (percent: number) => void,
+) {
+  let tail = "";
+  let last = -1;
+  return (chunk: Buffer | string) => {
+    const lines = (tail + chunk.toString()).split("\n");
+    tail = (lines.pop() ?? "").slice(-128);
+    for (const line of lines) {
+      const match = /^out_time_us=(\d+)\r?$/.exec(line);
+      if (!match) continue;
+      const micros = Number(match[1]);
+      if (!Number.isSafeInteger(micros)) continue;
+      const next = Math.min(99, Math.floor(micros / (duration * 10_000)));
+      if (next > last) {
+        last = next;
+        report(next);
+      }
+    }
+  };
+}
+
 async function normalizeVideo(
   file: string,
   dir: string,
   max: number,
   signal: AbortSignal,
+  onProgress: (percent: number) => void,
 ) {
   const input = await probeVideo(file, signal);
   if (input.videoCompatible && input.audioCompatible) return;
@@ -528,10 +555,15 @@ async function normalizeVideo(
     ),
   );
   try {
-    await runFile(
+    const encoding = runFile(
       "ffmpeg",
       [
         "-nostdin",
+        "-nostats",
+        "-stats_period",
+        "1",
+        "-progress",
+        "pipe:1",
         "-v",
         "error",
         "-threads",
@@ -587,8 +619,13 @@ async function normalizeVideo(
         String(max + 1),
         compatible,
       ],
-      { signal, timeout: 105_000, maxBuffer: 16384 },
+      { signal, timeout: 105_000, maxBuffer: 96 * 1024 },
     );
+    encoding.child.stdout?.on(
+      "data",
+      encodeProgressReader(input.duration, onProgress),
+    );
+    await encoding;
   } catch {
     signal.throwIfAborted();
     throw new LinkError(
@@ -746,8 +783,9 @@ export function createVideoRoute(
         job.controller.signal,
         process.env.CROPOTTER_YTDLP ?? "yt-dlp",
         VIDEO_MAX,
-        (phase) => {
+        (phase, encodedPercent) => {
           job.phase = phase;
+          job.encodedPercent = encodedPercent;
         },
       );
       job.controller.signal.throwIfAborted();
@@ -886,6 +924,7 @@ export function createVideoRoute(
       return json(res, 200, {
         state: job.state,
         phase: job.phase,
+        encodedPercent: job.encodedPercent,
         message: job.message,
       });
     }

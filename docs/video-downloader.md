@@ -25,3 +25,5 @@ Open video shows actual checking, fetching and preparation stages with an indete
 Instagram share links, Facebook Reel/video share links, and Facebook Watch short links are resolved before extraction. CropOtter checks up to three public HTTPS redirects on the originating platform, then uses the canonical post URL without tracking parameters. The redirect checks send no cookies and do not follow sign-in pages, arbitrary hosts or non-video destinations. The same media limits still apply.
 
 When a video longer than 45 seconds needs a VP9-to-H.264 transcode, use a faster encoder preset to stay within the existing single-CPU time budget. Already compatible source streams are unaffected.
+
+The preparation screen reports measured conversion progress when FFmpeg is encoding a new MP4. The number reflects processed media time divided by the verified source duration; it is not an ETA or a download percentage. It stays below 100% until the finished file passes the existing checks and the player replaces the progress view. Jobs not encoding are indeterminate.

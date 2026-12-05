@@ -24,20 +24,24 @@ type Result = {
   message?: string;
   href?: string;
   phase?: Phase;
+  encodedPercent?: number;
   job?: string;
 };
 
 function VideoProgress({
   phase,
+  encodedPercent,
   onCancel,
   cancelButton,
 }: {
   phase: Phase;
+  encodedPercent?: number;
   onCancel: () => void;
   cancelButton: React.Ref<HTMLButtonElement>;
 }) {
   const step = PHASES.indexOf(phase);
   const [title, detail] = PHASE_COPY[phase];
+  const isEncoding = phase === "preparing" && encodedPercent !== undefined;
   return (
     <section
       className="video-studio"
@@ -147,9 +151,29 @@ function VideoProgress({
             <path d="m172 72 27 18-27 18z" fill="#172441" />
           </g>
         </svg>
-        <div className="video-studio-copy" role="status" aria-atomic="true">
-          <h2>{title}</h2>
-          <p>{detail}</p>
+        <div className="video-studio-copy">
+          <div role="status" aria-atomic="true">
+            <h2>{isEncoding ? "Optimizing for playback…" : title}</h2>
+            <p>
+              {isEncoding
+                ? "Converting to an MP4 your browser can play."
+                : detail}
+            </p>
+          </div>
+          {phase === "preparing" && (
+            <div className="video-encode-meter">
+              <progress
+                max={100}
+                value={encodedPercent}
+                aria-label="Video conversion progress"
+              />
+              <span aria-hidden="true">
+                {isEncoding
+                  ? `${encodedPercent}% converted`
+                  : "Checking picture and sound"}
+              </span>
+            </div>
+          )}
         </div>
       </div>
       <ol className="video-studio-steps" aria-label="Preparation stages">
@@ -292,12 +316,23 @@ export function VideoTool() {
               : "Couldn't download this video.",
           );
         const phase = PHASES.find((p) => p === result.phase);
-        if (phase)
+        if (phase) {
+          const percent = result.encodedPercent;
+          const encodedPercent =
+            phase === "preparing" &&
+            Number.isInteger(percent) &&
+            percent >= 0 &&
+            percent <= 99
+              ? Number(percent)
+              : undefined;
           setResult((previous) =>
-            previous.kind === "working" && previous.phase !== phase
-              ? { kind: "working", phase }
+            previous.kind === "working" &&
+            (previous.phase !== phase ||
+              previous.encodedPercent !== encodedPercent)
+              ? { kind: "working", phase, encodedPercent }
               : previous,
           );
+        }
         if (Date.now() >= deadline)
           throw new Error(
             "This video took too long. Try a shorter public video.",
@@ -376,6 +411,7 @@ export function VideoTool() {
             {result.kind === "working" ? (
               <VideoProgress
                 phase={result.phase ?? "checking"}
+                encodedPercent={result.encodedPercent}
                 onCancel={() => request.current?.abort()}
                 cancelButton={cancelButton}
               />
