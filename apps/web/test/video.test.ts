@@ -274,10 +274,6 @@ it.each([
     "https://music.youtube.com/watch/?v=BaW_jenozKc",
     "https://www.youtube.com/watch?v=BaW_jenozKc",
   ],
-  [
-    "https://www.tiktok.com/player/v1/123456?loop=1",
-    "https://www.tiktok.com/embed/123456",
-  ],
 ])("normalizes known embeds and aliases: %s", (url, expected) => {
   expect(canonicalVideo(url).href).toBe(expected);
 });

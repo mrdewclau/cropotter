@@ -89,10 +89,6 @@ export function canonicalVideo(value: string): URL {
     if (["tiktok.com", "www.tiktok.com", "m.tiktok.com"].includes(h)) {
       if (/^\/(?:@[\w.-]+\/video\/\d+|t\/[\w-]+)\/?$/.test(p))
         return new URL("https://www.tiktok.com" + p);
-      const embedId = /^\/(?:player\/v1|embed(?:\/v2)?)\/(\d+)\/?$/.exec(
-        p,
-      )?.[1];
-      if (embedId) return new URL("https://www.tiktok.com/embed/" + embedId);
     }
   } catch {
     /* Give all malformed links the same message. */
