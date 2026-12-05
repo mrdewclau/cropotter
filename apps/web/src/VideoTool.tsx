@@ -2,16 +2,28 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./Icon.js";
 
 const SOURCES = ["YouTube", "Instagram", "Facebook", "TikTok"];
+const PHASES = ["checking", "fetching", "preparing"] as const;
+const PHASE_TEXT = {
+  checking: "Checking the link…",
+  fetching: "Fetching the video…",
+  preparing: "Preparing playback…",
+};
+type Phase = (typeof PHASES)[number];
 type Result = {
   kind: "idle" | "working" | "ready" | "error";
   message?: string;
   href?: string;
+  phase?: Phase;
+  job?: string;
 };
 
 export function VideoTool() {
   const [result, setResult] = useState<Result>({ kind: "idle" });
   const request = useRef<AbortController | null>(null);
   const activeJob = useRef<string | null>(null);
+  const player = useRef<HTMLVideoElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const [playbackError, setPlaybackError] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [details, setDetails] = useState<"help" | "privacy">("help");
 
@@ -27,6 +39,40 @@ export function VideoTool() {
     };
   }, []);
 
+  useEffect(() => {
+    const job = result.job;
+    if (!job) return;
+    const renew = () => {
+      if (
+        player.current &&
+        !player.current.paused &&
+        !player.current.ended &&
+        document.visibilityState === "visible"
+      )
+        void fetch(job + "/lease", { method: "POST" }).catch(() => undefined);
+    };
+    player.current?.addEventListener("play", renew);
+    const interval = window.setInterval(renew, 35_000);
+    const video = player.current;
+    return () => {
+      window.clearInterval(interval);
+      video?.removeEventListener("play", renew);
+    };
+  }, [result.job]);
+
+  function clearPreview(focus = false) {
+    if (result.job)
+      void fetch(result.job, { method: "DELETE", keepalive: true }).catch(
+        () => undefined,
+      );
+    setPlaybackError(false);
+    if (focus) {
+      setResult({ kind: "idle" });
+      if (field.current) field.current.value = "";
+      requestAnimationFrame(() => field.current?.focus());
+    }
+  }
+
   function showDetails(section: "help" | "privacy") {
     setDetails(section);
     dialog.current?.showModal();
@@ -41,7 +87,8 @@ export function VideoTool() {
     const controller = new AbortController();
     request.current = controller;
     activeJob.current = null;
-    setResult({ kind: "working", message: "Preparing your MP4…" });
+    clearPreview();
+    setResult({ kind: "working", phase: "checking" });
     try {
       const response = await fetch("/api/video-jobs", {
         method: "POST",
@@ -77,6 +124,13 @@ export function VideoTool() {
               ? result.message
               : "Couldn't download this video.",
           );
+        const phase = PHASES.find((p) => p === result.phase);
+        if (phase)
+          setResult((previous) =>
+            previous.kind === "working" && previous.phase !== phase
+              ? { kind: "working", phase }
+              : previous,
+          );
         if (Date.now() >= deadline)
           throw new Error(
             "This video took too long. Try a shorter public video.",
@@ -84,18 +138,11 @@ export function VideoTool() {
         await new Promise<void>((resolve) => setTimeout(resolve, 1200));
       }
       controller.signal.throwIfAborted();
-      const href = job + "/file";
-      const link = document.createElement("a");
-      link.href = href;
-      link.download = "cropotter-video.mp4";
-      link.referrerPolicy = "no-referrer";
-      document.body.append(link);
-      link.click();
-      link.remove();
       setResult({
         kind: "ready",
-        message: "MP4 ready. Save again if needed.",
-        href,
+        message: "Video ready to watch.",
+        href: job + "/file",
+        job,
       });
     } catch (error) {
       setResult({
@@ -159,7 +206,9 @@ export function VideoTool() {
             tabIndex={-1}
             aria-label="Video downloader"
           >
-            <div className="intake-layout video-layout">
+            <div
+              className={`intake-layout video-layout${result.kind === "ready" ? " video-layout-ready" : result.kind === "working" ? " video-layout-working" : ""}`}
+            >
               <section
                 className="intake-input video-input"
                 aria-labelledby="video-title"
@@ -170,12 +219,13 @@ export function VideoTool() {
                 </div>
                 <h1 id="video-title">LET’S SAVE THAT VIDEO.</h1>
                 <p className="tool-intro">
-                  Paste a public link. Get a downloadable MP4.
+                  Paste a public link. Watch here or save an MP4.
                 </p>
                 <div className="video-form-frame">
                   <form className="link-form video-form" onSubmit={download}>
                     <label htmlFor="video-url">Video link</label>
                     <input
+                      ref={field}
                       id="video-url"
                       name="url"
                       type="url"
@@ -200,35 +250,56 @@ export function VideoTool() {
                       type="submit"
                       disabled={result.kind === "working"}
                     >
-                      Download MP4 <Icon name="download" size={18} />
+                      Open video <Icon name="arrow" size={18} />
                     </button>
-                    {result.kind === "working" && (
-                      <button
-                        className="text-button video-cancel"
-                        type="button"
-                        onClick={() => request.current?.abort()}
+                    {result.kind === "working" ? (
+                      <div
+                        className="video-job-progress"
+                        role="status"
+                        aria-live="polite"
                       >
-                        Cancel
-                      </button>
-                    )}
-                    <p
-                      className={
-                        result.kind === "error"
-                          ? "error-message video-status"
-                          : "video-status"
-                      }
-                      role="status"
-                    >
-                      {result.message}
-                    </p>
-                    {result.href && (
-                      <a
-                        className="text-button video-save"
-                        href={result.href}
-                        download="cropotter-video.mp4"
+                        <div className="video-progress-top">
+                          <strong>
+                            {PHASE_TEXT[result.phase ?? "checking"]}
+                          </strong>
+                          <button
+                            className="text-button"
+                            type="button"
+                            onClick={() => request.current?.abort()}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                        <div className="video-progress-rail" aria-hidden="true">
+                          <span />
+                        </div>
+                        <ol aria-hidden="true">
+                          {PHASES.map((key, index) => (
+                            <li
+                              key={key}
+                              className={
+                                index <=
+                                PHASES.indexOf(result.phase ?? "checking")
+                                  ? "is-active"
+                                  : ""
+                              }
+                            >
+                              {["Check", "Fetch", "Prepare"][index]}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    ) : (
+                      <p
+                        className={
+                          result.kind === "error"
+                            ? "error-message video-status"
+                            : "video-status"
+                        }
+                        role="status"
                       >
-                        Save MP4 again
-                      </a>
+                        {result.message}
+                      </p>
                     )}
                   </form>
                 </div>
@@ -237,45 +308,94 @@ export function VideoTool() {
                   videos you have permission to download.
                 </p>
               </section>
-              <aside
-                className="intake-guide video-guide"
-                aria-label="How video downloads work"
-              >
-                <div className="guide-copy">
-                  <span className="eyebrow">LESS CLUTTER. MORE VIDEO.</span>
-                  <h2>
-                    A PUBLIC LINK IN. <br />
-                    <span>AN MP4 OUT.</span>
-                  </h2>
-                  <p>Free to use. No ads, no account.</p>
-                </div>
-                <div className="video-demo" aria-hidden="true">
-                  <div className="video-demo-top">
-                    <span>LINK TO MP4</span>
-                    <span>01 / 02</span>
-                  </div>
-                  <div className="video-demo-content">
-                    <div className="video-demo-link">
-                      <Icon name="link" size={22} />
-                      <span>Public video link</span>
+              {result.job && result.href ? (
+                <section
+                  className="intake-guide video-player-card"
+                  aria-label="Video preview"
+                >
+                  <div className="video-player-heading">
+                    <div>
+                      <span className="eyebrow">READY TO WATCH</span>
+                      <h2>VIDEO PREVIEW.</h2>
                     </div>
-                    <Icon
-                      name="arrow"
-                      size={28}
-                      style={{ transform: "rotate(90deg)" }}
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => clearPreview(true)}
+                    >
+                      New link
+                    </button>
+                  </div>
+                  <div className="video-playback-frame">
+                    <video
+                      ref={player}
+                      src={result.job + "/preview"}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      aria-label="Video player"
+                      onError={() => setPlaybackError(true)}
                     />
-                    <div className="video-demo-file">
-                      <Icon name="download" size={29} />
-                      <strong>VIDEO.MP4</strong>
-                      <small>READY TO SAVE</small>
+                  </div>
+                  <div className="video-player-actions">
+                    {playbackError ? (
+                      <p role="alert">
+                        This preview couldn’t play. Try downloading it or
+                        opening the link again.
+                      </p>
+                    ) : (
+                      <p>Play here or save a copy.</p>
+                    )}
+                    <a
+                      className="button primary"
+                      href={result.href}
+                      download="cropotter-video.mp4"
+                    >
+                      Download MP4 <Icon name="download" size={18} />
+                    </a>
+                  </div>
+                </section>
+              ) : (
+                <aside
+                  className="intake-guide video-guide"
+                  aria-label="How video downloads work"
+                >
+                  <div className="guide-copy">
+                    <span className="eyebrow">LESS CLUTTER. MORE VIDEO.</span>
+                    <h2>
+                      A PUBLIC LINK IN. <br />
+                      <span>WATCH OR SAVE IT.</span>
+                    </h2>
+                    <p>Free to use. No ads, no account.</p>
+                  </div>
+                  <div className="video-demo" aria-hidden="true">
+                    <div className="video-demo-top">
+                      <span>LINK TO MP4</span>
+                      <span>01 / 02</span>
+                    </div>
+                    <div className="video-demo-content">
+                      <div className="video-demo-link">
+                        <Icon name="link" size={22} />
+                        <span>Public video link</span>
+                      </div>
+                      <Icon
+                        name="arrow"
+                        size={28}
+                        style={{ transform: "rotate(90deg)" }}
+                      />
+                      <div className="video-demo-file">
+                        <Icon name="download" size={29} />
+                        <strong>VIDEO.MP4</strong>
+                        <small>READY TO SAVE</small>
+                      </div>
+                    </div>
+                    <div className="video-demo-steps">
+                      <span>01&nbsp; PASTE LINK</span>
+                      <span>02&nbsp; WATCH OR SAVE</span>
                     </div>
                   </div>
-                  <div className="video-demo-steps">
-                    <span>01&nbsp; PASTE LINK</span>
-                    <span>02&nbsp; DOWNLOAD MP4</span>
-                  </div>
-                </div>
-              </aside>
+                </aside>
+              )}
             </div>
           </section>
         </main>

@@ -19,6 +19,7 @@ const LEGACY_MAX = 24 * 1024 * 1024;
 export const VIDEO_MAX = 100_000_000;
 const TTL = 120_000;
 const JOB_TIMEOUT = 150_000;
+type Stage = "checking" | "fetching" | "preparing";
 const runFile = promisify(execFile);
 export function canonicalVideo(value: string): URL {
   try {
@@ -189,6 +190,7 @@ async function extract(
   signal: AbortSignal,
   executable: string,
   max: number,
+  onStage?: (stage: Stage) => void,
 ) {
   const gateway = await proxy(max);
   try {
@@ -236,6 +238,10 @@ async function extract(
           "ffmpeg_i:-protocol_whitelist file,pipe",
           "--max-filesize",
           String(max),
+          "--newline",
+          "--progress",
+          "--progress-template",
+          "download:CO_VIDEO_FETCH",
           "--no-cache-dir",
           "--no-mtime",
           "--no-part",
@@ -254,10 +260,16 @@ async function extract(
             PYTHONDONTWRITEBYTECODE: "1",
             NODE_OPTIONS: "--max-old-space-size=128",
           },
-          stdio: "ignore",
+          stdio: ["ignore", "pipe", "ignore"],
           detached: true,
         },
       );
+      let progressTail = "";
+      child.stdout?.on("data", (chunk: Buffer) => {
+        const combined = progressTail + chunk.toString("utf8");
+        if (combined.includes("CO_VIDEO_FETCH")) onStage?.("fetching");
+        progressTail = combined.slice(-24);
+      });
       const kill = () => {
         if (child.pid) {
           try {
@@ -300,6 +312,7 @@ async function extract(
   } finally {
     gateway.close();
   }
+  onStage?.("preparing");
   const output = await verifyOutput(dir, max);
   await normalizeVideo(output.file, dir, max, signal);
 }
@@ -314,6 +327,11 @@ type Job = {
   expires: number;
   transfer: boolean;
   attempts: number;
+  phase: Stage;
+  previewing: number;
+  previewAttempts: number;
+  maxExpires?: number;
+  releaseRequested?: boolean;
   completed?: boolean;
   timer?: ReturnType<typeof setTimeout>;
 };
@@ -539,6 +557,7 @@ async function sendFile(
   res: ServerResponse,
   ready: Ready,
   signal?: AbortSignal,
+  inline = false,
 ) {
   let start = 0,
     end = ready.size - 1;
@@ -569,7 +588,9 @@ async function sendFile(
     "Content-Type": "video/mp4",
     "Content-Length": end - start + 1,
     "Cache-Control": "no-store",
-    "Content-Disposition": 'attachment; filename="cropotter-video.mp4"',
+    "Content-Disposition": inline
+      ? "inline"
+      : 'attachment; filename="cropotter-video.mp4"',
     "Accept-Ranges": "bytes",
     "X-Content-Type-Options": "nosniff",
   });
@@ -611,7 +632,7 @@ export function createVideoRoute(
     clearTimeout(job.timer);
     const delay = Math.max(1, job.expires - Date.now());
     job.timer = setTimeout(() => {
-      if (job.transfer) {
+      if (job.transfer || job.previewing) {
         job.expires = Date.now() + TTL;
         expire(id, job);
         return;
@@ -633,6 +654,9 @@ export function createVideoRoute(
         job.controller.signal,
         process.env.CROPOTTER_YTDLP ?? "yt-dlp",
         VIDEO_MAX,
+        (phase) => {
+          job.phase = phase;
+        },
       );
       job.controller.signal.throwIfAborted();
       job.ready = await verifyOutput(job.dir, VIDEO_MAX);
@@ -653,6 +677,7 @@ export function createVideoRoute(
       clearTimeout(timer);
       active = false;
       job.expires = Date.now() + TTL;
+      job.maxExpires = Date.now() + 12 * 60_000;
       expire(id, job);
     }
   }
@@ -672,47 +697,85 @@ export function createVideoRoute(
       req.headers["sec-fetch-site"] === "cross-site"
     )
       return reply(res, 403, "Request not allowed.");
-    const ticket = /^\/api\/video-jobs\/([a-f0-9]{48})(\/file)?$/.exec(path);
+    const ticket =
+      /^\/api\/video-jobs\/([a-f0-9]{48})(?:\/(file|preview|lease))?$/.exec(
+        path,
+      );
     if (ticket) {
-      const [, id, file] = ticket,
-        job = jobs.get(id);
+      const [, id, mode] = ticket;
+      const job = jobs.get(id);
       if (
         !job ||
+        job.releaseRequested ||
         (job.state !== "preparing" &&
           job.expires <= Date.now() &&
-          !job.transfer)
+          !job.transfer &&
+          !job.previewing)
       )
-        return reply(
-          res,
-          404,
-          "This download has expired. Paste the link again.",
+        return reply(res, 404, "This video has expired. Paste the link again.");
+      const extend = () => {
+        job.expires = Math.min(
+          job.maxExpires ?? Date.now() + TTL,
+          Date.now() + TTL,
         );
-      if (file) {
+        expire(id, job);
+      };
+      if (mode === "lease") {
+        if (req.method !== "POST" || job.state !== "ready")
+          return reply(res, 409, "The preview is not ready.");
+        extend();
+        res.writeHead(204, { "Cache-Control": "no-store" });
+        res.end();
+        return;
+      }
+      if (mode === "file" || mode === "preview") {
+        const inline = mode === "preview";
         if (req.method !== "GET" && req.method !== "HEAD")
           return reply(res, 405, "Use GET.");
         if (
           job.state !== "ready" ||
           !job.ready ||
-          job.transfer ||
-          job.attempts >= 8
+          (inline
+            ? job.previewing >= 3 || job.previewAttempts >= 64
+            : job.transfer || job.attempts >= 8)
         )
           return reply(
             res,
             409,
-            "This download is not ready or is already in progress.",
+            "This video is not ready or is already being transferred.",
           );
-        if (req.method === "GET") {
-          job.transfer = true;
-          job.attempts++;
+        const sending = req.method === "GET";
+        if (sending) {
+          if (inline) {
+            job.previewing++;
+            job.previewAttempts++;
+            extend();
+          } else {
+            job.transfer = true;
+            job.attempts++;
+          }
         }
         try {
-          await sendFile(req, res, job.ready, AbortSignal.timeout(JOB_TIMEOUT));
-          if (req.method === "GET" && !req.headers.range) job.completed = true;
+          await sendFile(
+            req,
+            res,
+            job.ready,
+            AbortSignal.timeout(JOB_TIMEOUT),
+            inline,
+          );
+          if (sending && !inline && !req.headers.range) job.completed = true;
         } catch {
           if (!res.destroyed) res.destroy();
         } finally {
-          job.transfer = false;
-          if (req.method === "GET") expire(id, job);
+          if (sending) {
+            if (inline) job.previewing--;
+            else job.transfer = false;
+            if (job.releaseRequested && !job.transfer && !job.previewing) {
+              jobs.delete(id);
+              clearTimeout(job.timer);
+              await clean(job.dir);
+            } else if (!inline) expire(id, job);
+          }
         }
         return;
       }
@@ -720,15 +783,19 @@ export function createVideoRoute(
         if (job.state === "preparing") {
           job.state = "canceled";
           job.controller.abort();
-        } else if (!job.transfer) {
+        } else if (!job.transfer && !job.previewing) {
           jobs.delete(id);
           clearTimeout(job.timer);
           await clean(job.dir);
-        }
+        } else job.releaseRequested = true;
         return json(res, 200, { state: job.state });
       }
       if (req.method !== "GET") return reply(res, 405, "Use GET.");
-      return json(res, 200, { state: job.state, message: job.message });
+      return json(res, 200, {
+        state: job.state,
+        phase: job.phase,
+        message: job.message,
+      });
     }
     if (path !== "/api/video" && path !== "/api/video-jobs")
       return reply(res, 404, "Not found.");
@@ -772,7 +839,13 @@ export function createVideoRoute(
       const stored = [...jobs.entries()].filter(([, j]) => j.state === "ready");
       const reclaim =
         stored.length >= 2
-          ? stored.find(([, j]) => j.completed && !j.transfer)
+          ? stored.find(
+              ([, j]) =>
+                j.completed &&
+                !j.transfer &&
+                !j.previewing &&
+                j.previewAttempts === 0,
+            )
           : undefined;
       if (
         active ||
@@ -806,6 +879,9 @@ export function createVideoRoute(
           expires: 0,
           transfer: false,
           attempts: 0,
+          phase: "checking",
+          previewing: 0,
+          previewAttempts: 0,
         };
         jobs.set(id, job);
         ownsSlot = false;
