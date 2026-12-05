@@ -33,3 +33,13 @@ The preparation screen reports measured conversion progress when FFmpeg is encod
 The paste box accepts a single video link copied with surrounding text, or a known platform link without a scheme. Multiple links are not guessed. Known public YouTube embed and Music aliases are normalized to the existing extractor. TikTok player/embed URLs are not accepted until a reliable public conversion path is verified. A public share URL may get a same-platform GET header check if HEAD returns a landing response or is unsupported; the body is not consumed, and access refusals are not retried. Arbitrary shorteners, account walls and download restrictions remain unsupported.
 
 Transient polling failures keep the existing video ticket and back off while showing a reconnecting state. The app does not resubmit the initial download automatically. A busy response shows the server's retry delay. An expired player can be reopened from the original link without pasting it again. The format selector prefers compatible H.264/AAC at usable resolutions before using the existing fallback, so compatible streams avoid unnecessary re-encoding.
+
+### Save from the preview on mobile
+
+On browsers that support sharing MP4 files, **Save or Share** prepares a local
+copy directly from the existing preview. **Open share menu** is a second tap
+because browsers require a fresh gesture to open their native share chooser.
+Save targets are supplied by the device; dismissing the chooser leaves the
+video page in place. **Download MP4** is still available for unsupported
+browsers and files above the 50 MB share-copy limit. The normal download
+limit is unchanged, and the share copy is not fetched automatically.
