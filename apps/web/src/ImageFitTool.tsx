@@ -6,14 +6,19 @@ import {
   formats,
   makeImage,
   MAX_IMAGE_BYTES,
-  sourceSize,
+  sourceInfo,
+  imageFitPolicy,
   type ImageFormat,
   type ImageSize,
 } from "./lib/image-fit.js";
 import "./image-fit.css";
 
 type Preview = ImageSize & { url: string; bytes: number };
-type Output = Preview & { filename: string; format: ImageFormat };
+type Output = Preview & {
+  filename: string;
+  format: ImageFormat;
+  unchanged?: boolean;
+};
 const sizeLabel = (bytes: number) => `${bytes.toLocaleString("en-US")} bytes`;
 
 export function ImageFitTool() {
@@ -26,6 +31,14 @@ export function ImageFitTool() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const download = useRef<HTMLAnchorElement>(null);
+  const resultTitle = useRef<HTMLHeadingElement>(null);
+  const showingResult = busy || !!output;
+
+  useEffect(() => {
+    if (busy) resultTitle.current?.focus({ preventScroll: true });
+    if (output) download.current?.focus({ preventScroll: true });
+  }, [busy, output]);
   const work = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -84,7 +97,13 @@ export function ImageFitTool() {
     try {
       const bytes = await file.arrayBuffer();
       controller.signal.throwIfAborted();
-      checkDimensions(sourceSize(bytes));
+      const source = sourceInfo(bytes);
+      checkDimensions(source);
+      const policy = imageFitPolicy(
+        { format: source.format, bytes: file.size },
+        format,
+        target,
+      );
       url = URL.createObjectURL(file);
       const image = new Image();
       image.src = url;
@@ -101,7 +120,38 @@ export function ImageFitTool() {
         });
         url = undefined; // Preview owns this URL after it is published.
       }
-      const result = await makeImage(image, format, target, controller.signal);
+      if (policy.keepOriginal) {
+        setOutput({
+          url: URL.createObjectURL(file),
+          bytes: file.size,
+          width: image.naturalWidth,
+          height: image.naturalHeight,
+          format,
+          filename: file.name,
+          unchanged: true,
+        });
+        return;
+      }
+      let result;
+      try {
+        result = await makeImage(
+          image,
+          format,
+          policy.limit,
+          controller.signal,
+        );
+      } catch (error) {
+        if (
+          policy.noGrowth &&
+          error instanceof Error &&
+          error.message.startsWith("Couldn’t reach")
+        ) {
+          throw new Error(
+            "Couldn’t convert without making the file bigger. Try another format or switch off the size limit.",
+          );
+        }
+        throw error;
+      }
       controller.signal.throwIfAborted();
       const stem =
         file.name
@@ -162,166 +212,190 @@ export function ImageFitTool() {
             tabIndex={-1}
             aria-labelledby="image-fit-title"
           >
-            <div className="image-fit-controls">
-              <span className="eyebrow">THE PHOTO WORKBENCH</span>
-              <h1 id="image-fit-title">Fit to Size.</h1>
-              <p>
-                Make a photo fit an upload limit, or just change its format.
-                Nothing leaves this device.
-              </p>
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void convert();
-                }}
+            {showingResult ? (
+              <div
+                className="image-fit-stage image-fit-review"
+                aria-label="Photo comparison"
               >
-                <div
-                  className="image-fit-pick"
-                  onDragOver={(event) => event.preventDefault()}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    if (input.current) input.current.value = "";
-                    select(event.dataTransfer.files[0]);
-                  }}
-                >
-                  <label htmlFor="image-fit-file">Choose or drop a photo</label>
-                  <input
-                    ref={input}
-                    id="image-fit-file"
-                    type="file"
-                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                    onChange={(event) => select(event.currentTarget.files?.[0])}
-                  />
-                  <small>Still JPG, PNG or WebP · up to 25 MB</small>
-                  {file && (
-                    <span className="image-fit-filename">{file.name}</span>
-                  )}
+                <div className="image-fit-heading">
+                  <h1 id="image-fit-title" tabIndex={-1} ref={resultTitle}>
+                    Fit to Size.
+                  </h1>
+                  <span className="eyebrow">
+                    {output?.unchanged ? "ALREADY FITS" : "BEFORE & AFTER"}
+                  </span>
                 </div>
-                <label className="image-fit-field">
-                  Output format
-                  <select
-                    value={format}
-                    onChange={(event) => {
-                      resetResult();
-                      setFormat(event.target.value as ImageFormat);
-                    }}
-                  >
-                    {Object.entries(formats).map(([id, f]) => (
-                      <option key={id} value={id}>
-                        {f.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <p className="image-fit-hint">
-                  {format === "jpeg"
-                    ? "JPG fills transparent areas with white."
-                    : format === "png"
-                      ? "PNG keeps transparency. A tight limit may shrink the image."
-                      : "WebP keeps transparency and can reduce file size."}
-                </p>
-                <label className="image-fit-toggle">
-                  <input
-                    type="checkbox"
-                    checked={limited}
-                    onChange={(event) => {
-                      resetResult();
-                      setLimited(event.target.checked);
-                    }}
-                  />
-                  Fit under a file limit
-                </label>
-                {limited && (
-                  <label className="image-fit-field">
-                    Maximum size (MB)
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      step="0.001"
-                      min="0.001"
-                      max="25"
-                      value={limit}
-                      onChange={(event) => {
-                        resetResult();
-                        setLimit(event.target.value);
-                      }}
-                      required
-                    />
-                  </label>
-                )}
-                <button
-                  className="button primary"
-                  type="submit"
-                  disabled={!file || busy}
-                >
-                  {busy
-                    ? "Working…"
-                    : limited
-                      ? "Make it fit"
-                      : "Convert photo"}
-                  {!busy && <Icon name="arrow" size={18} />}
-                </button>
-                {error && (
-                  <p role="alert" className="image-fit-error">
-                    {error}
-                  </p>
-                )}
-              </form>
-              <small className="image-fit-hint">
-                Re-encoding removes original metadata. Very large dimensions are
-                scaled to a browser-safe size.
-              </small>
-            </div>
-            <div className="image-fit-review" aria-label="Photo comparison">
-              <span className="eyebrow">BEFORE &amp; AFTER</span>
-              {!before ? (
-                <p>Choose a photo to compare the original and your new copy.</p>
-              ) : (
-                <div className="image-fit-previews">
-                  <figure>
-                    <img src={before.url} alt="Original photo" />
-                    <figcaption>
-                      <strong>Original</strong>
-                      <span>{sizeLabel(before.bytes)}</span>
-                      <span>
-                        {before.width} × {before.height}
-                      </span>
-                    </figcaption>
-                  </figure>
-                  {output && (
+                {before ? (
+                  <div className="image-fit-previews">
                     <figure>
-                      <img src={output.url} alt="Converted photo" />
+                      <img src={before.url} alt="Original photo" />
                       <figcaption>
-                        <strong>{formats[output.format].label} copy</strong>
-                        <span>{sizeLabel(output.bytes)}</span>
+                        <strong>Original</strong>
+                        <span>{sizeLabel(before.bytes)}</span>
                         <span>
-                          {output.width} × {output.height}
+                          {before.width} × {before.height}
                         </span>
                       </figcaption>
                     </figure>
-                  )}
+                    {output && !output.unchanged && (
+                      <figure>
+                        <img src={output.url} alt="Converted photo" />
+                        <figcaption>
+                          <strong>{formats[output.format].label} copy</strong>
+                          <span>{sizeLabel(output.bytes)}</span>
+                          <span>
+                            {output.width} × {output.height}
+                          </span>
+                        </figcaption>
+                      </figure>
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    className="image-fit-preview-placeholder"
+                    aria-hidden="true"
+                  />
+                )}
+                <div className="image-fit-footer">
+                  <p className="image-fit-result" role="status">
+                    {busy
+                      ? "Preparing your photo on this device…"
+                      : output?.unchanged
+                        ? "Already under the limit. No changes made."
+                        : output && before
+                          ? output.bytes === before.bytes
+                            ? "Same file size. Original unchanged."
+                            : `${sizeLabel(Math.abs(output.bytes - before.bytes))} ${output.bytes < before.bytes ? "smaller" : "larger"}. Original unchanged.`
+                          : ""}
+                  </p>
+                  <div className="image-fit-actions">
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={resetResult}
+                    >
+                      {busy ? "Cancel" : "Edit settings"}
+                    </button>
+                    {output && (
+                      <a
+                        ref={download}
+                        className="button primary"
+                        href={output.url}
+                        download={output.filename}
+                      >
+                        {output.unchanged
+                          ? "Download original"
+                          : `Download ${formats[output.format].label}`}
+                        <Icon name="download" size={18} />
+                      </a>
+                    )}
+                  </div>
                 </div>
-              )}
-              <p className="image-fit-result" role="status">
-                {busy
-                  ? "Preparing a local copy…"
-                  : output
-                    ? output.bytes < (before?.bytes ?? 0)
-                      ? `${Math.round(100 * (1 - output.bytes / before!.bytes))}% smaller. Original unchanged.`
-                      : "Your copy is ready. Original unchanged."
-                    : ""}
-              </p>
-              {output && (
-                <a
-                  className="button primary"
-                  href={output.url}
-                  download={output.filename}
+              </div>
+            ) : (
+              <div className="image-fit-stage image-fit-controls">
+                <div className="image-fit-heading">
+                  <h1 id="image-fit-title">Fit to Size.</h1>
+                  <p className="image-fit-tagline">
+                    Compress or convert photos. Nothing is uploaded.
+                  </p>
+                </div>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void convert();
+                  }}
                 >
-                  Download {formats[output.format].label}{" "}
-                  <Icon name="download" size={18} />
-                </a>
-              )}
-            </div>
+                  <div
+                    className="image-fit-pick"
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      if (input.current) input.current.value = "";
+                      select(event.dataTransfer.files[0]);
+                    }}
+                  >
+                    <label htmlFor="image-fit-file">
+                      Choose or drop a photo
+                    </label>
+                    <input
+                      ref={input}
+                      id="image-fit-file"
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                      onChange={(event) =>
+                        select(event.currentTarget.files?.[0])
+                      }
+                    />
+                    {file && (
+                      <span className="image-fit-filename" title={file.name}>
+                        {file.name}
+                      </span>
+                    )}
+                  </div>
+                  <div className="image-fit-options">
+                    <label className="image-fit-field">
+                      Output format
+                      <select
+                        value={format}
+                        onChange={(event) => {
+                          resetResult();
+                          setFormat(event.target.value as ImageFormat);
+                        }}
+                      >
+                        {Object.entries(formats).map(([id, f]) => (
+                          <option key={id} value={id}>
+                            {f.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {limited && (
+                      <label className="image-fit-field">
+                        Maximum size (MB)
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="0.001"
+                          min="0.001"
+                          max="25"
+                          value={limit}
+                          onChange={(event) => {
+                            resetResult();
+                            setLimit(event.target.value);
+                          }}
+                          required
+                        />
+                      </label>
+                    )}
+                  </div>
+                  <label className="image-fit-toggle">
+                    <input
+                      type="checkbox"
+                      checked={limited}
+                      onChange={(event) => {
+                        resetResult();
+                        setLimited(event.target.checked);
+                      }}
+                    />
+                    Fit under a file limit
+                  </label>
+                  {error && (
+                    <p role="alert" className="image-fit-error">
+                      {error}
+                    </p>
+                  )}
+                  <button
+                    className="button primary image-fit-submit"
+                    type="submit"
+                    disabled={!file}
+                  >
+                    {limited ? "Make it fit" : "Convert photo"}{" "}
+                    <Icon name="arrow" size={18} />
+                  </button>
+                </form>
+              </div>
+            )}
           </section>
         </main>
       </div>

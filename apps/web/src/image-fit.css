@@ -2,39 +2,46 @@
   grid-template-rows: auto minmax(0, 1fr);
 }
 .app-workspace.image-fit-workspace {
-  display: block;
-  overflow: auto;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  overflow: hidden;
 }
 .image-fit-card {
   background: #f3efdf;
   color: var(--ink);
   border: 1px solid var(--rule);
   border-radius: 20px;
+  width: min(100%, 780px);
+  height: min(100%, 650px);
+  min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  margin: 0 auto;
-  max-width: 1060px;
-  width: 100%;
+  grid-template-rows: minmax(0, 1fr);
+}
+.image-fit-stage {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  gap: clamp(6px, 2dvh, 16px);
+  padding: clamp(8px, 3dvh, 26px);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.image-fit-review {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.image-fit-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  row-gap: 2px;
 }
 .image-fit-card .eyebrow {
   color: #a23e21;
 }
-.image-fit-controls,
-.image-fit-review {
-  display: grid;
-  gap: 12px;
-  align-content: start;
-  padding: clamp(18px, 4vw, 46px);
-  min-width: 0;
-}
-.image-fit-review {
-  border-left: 1px solid var(--rule);
-  background: rgba(255, 255, 255, 0.36);
-  border-radius: 0 20px 20px 0;
-}
 .image-fit-card h1 {
-  font-size: clamp(2.85rem, 7vw, 5rem);
-  line-height: 0.95;
+  font-size: clamp(1.5rem, 5dvh, 3.6rem);
+  line-height: 1;
   letter-spacing: -0.045em;
 }
 .image-fit-card h1,
@@ -44,13 +51,17 @@
 }
 .image-fit-controls form,
 .image-fit-field,
-.image-fit-pick {
+.image-fit-pick,
+.image-fit-footer {
   display: grid;
-  gap: 8px;
+  gap: clamp(4px, 1.4dvh, 12px);
   min-width: 0;
+  align-content: start;
 }
-.image-fit-controls form {
-  gap: 13px;
+.image-fit-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 .image-fit-field,
 .image-fit-pick label {
@@ -61,53 +72,62 @@
   font: inherit;
   color: inherit;
   min-width: 0;
-  padding: 8px 12px;
+  padding: 4px 8px;
   background: #fffdf8;
   border: 1px solid #898777;
   border-radius: 8px;
 }
 .image-fit-pick {
-  padding: 14px 12px;
+  padding: clamp(5px, 1.5dvh, 12px);
   border: 1px dashed #837d69;
   border-radius: 12px;
 }
 .image-fit-pick input {
   width: 100%;
-  min-height: 35px;
+  min-width: 0;
+  min-height: 28px;
 }
 .image-fit-toggle {
   display: flex;
   gap: 8px;
   align-items: center;
-  min-height: 36px;
+  min-height: 30px;
 }
 .image-fit-toggle input {
   width: 18px;
   height: 18px;
 }
-.image-fit-hint,
-.image-fit-pick small {
+.image-fit-tagline,
+.image-fit-filename {
   color: #585346;
   font-size: 0.875rem;
 }
 .image-fit-filename {
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .image-fit-error {
   color: #8b2918;
 }
 .image-fit-previews {
   display: grid;
+  min-height: 0;
   gap: 10px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
 }
 .image-fit-previews figure {
   min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 .image-fit-previews img {
   display: block;
   width: 100%;
-  aspect-ratio: 1;
+  height: 100%;
+  min-height: 0;
   object-fit: contain;
   border: 1px solid var(--rule);
   border-radius: 8px;
@@ -115,18 +135,25 @@
     16px;
 }
 .image-fit-previews figcaption {
-  display: grid;
-  gap: 2px;
-  font-size: 0.85rem;
-  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  font-size: 0.82rem;
+  margin-top: 4px;
 }
-.image-fit-result:empty {
-  display: none;
+.image-fit-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .image-fit-card .button {
   justify-content: center;
   min-height: 44px;
   text-decoration: none;
+}
+.image-fit-actions .button {
+  flex: 1 1 auto;
+  padding-inline: 10px;
 }
 .site-header.has-fit-tool nav {
   gap: clamp(6px, 2vw, 14px);
@@ -135,12 +162,17 @@
   .site-header.has-fit-tool .brand span {
     display: none;
   }
-  .image-fit-card {
-    grid-template-columns: minmax(0, 1fr);
+}
+@media (max-height: 460px) {
+  .image-fit-tagline,
+  .image-fit-filename {
+    display: none;
   }
-  .image-fit-review {
-    border-left: none;
-    border-top: 1px solid var(--rule);
-    border-radius: 0 0 20px 20px;
+  .image-fit-pick {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .image-fit-toggle {
+    min-height: 25px;
   }
 }
