@@ -555,7 +555,8 @@ async function normalizeVideo(
               "-c:v",
               "libx264",
               "-preset",
-              "veryfast",
+              // Long VP9 reels can exceed the encode budget on one CPU.
+              input.duration > 45 ? "ultrafast" : "veryfast",
               "-crf",
               "22",
               "-profile:v",

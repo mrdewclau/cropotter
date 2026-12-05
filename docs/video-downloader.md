@@ -23,3 +23,5 @@ Open video shows actual checking, fetching and preparation stages with an indete
 ## Public share links
 
 Instagram share links, Facebook Reel/video share links, and Facebook Watch short links are resolved before extraction. CropOtter checks up to three public HTTPS redirects on the originating platform, then uses the canonical post URL without tracking parameters. The redirect checks send no cookies and do not follow sign-in pages, arbitrary hosts or non-video destinations. The same media limits still apply.
+
+When a video longer than 45 seconds needs a VP9-to-H.264 transcode, use a faster encoder preset to stay within the existing single-CPU time budget. Already compatible source streams are unaffected.
