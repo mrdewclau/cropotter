@@ -524,33 +524,12 @@ export function App() {
           <nav aria-label="Main navigation">
             {videoAvailable && (
               <a
-                className="video-tool-entry"
+                className="text-button tool-nav-accent"
                 href="/video/"
                 target="_blank"
                 rel="noopener"
-                aria-label="Video downloader (opens in a new tab)"
               >
-                <svg
-                  aria-hidden="true"
-                  width="15"
-                  height="15"
-                  viewBox="0 0 18 18"
-                  fill="none"
-                >
-                  <rect
-                    x="2"
-                    y="3.5"
-                    width="14"
-                    height="11"
-                    rx="2"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                  />
-                  <path d="m7 6.5 4 2.5-4 2.5v-5Z" fill="currentColor" />
-                </svg>
-                <span>
-                  Video<span className="video-tool-long"> downloader</span>
-                </span>
+                More
               </a>
             )}
             {canUpdate && (
