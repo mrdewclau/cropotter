@@ -257,8 +257,8 @@ export function createApp(options: AppOptions = {}) {
         json(res, 404, { message: "Not found." });
         return;
       }
-      if (pathname === "/video") {
-        res.writeHead(308, { Location: "/video/" });
+      if (pathname === "/video" || pathname === "/fit") {
+        res.writeHead(308, { Location: pathname + "/" });
         res.end();
         return;
       }
@@ -274,7 +274,7 @@ export function createApp(options: AppOptions = {}) {
             ? "/index.html"
             : pathname === "/agents/"
               ? "/agents/index.html"
-              : pathname === "/video/"
+              : pathname === "/video/" || pathname === "/fit/"
                 ? "/index.html"
                 : pathname),
       );
