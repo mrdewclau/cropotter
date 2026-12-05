@@ -8,6 +8,7 @@ export function PagePreview({
   height,
   children,
   onError,
+  onReady,
   label,
 }: {
   source: Uint8Array;
@@ -16,6 +17,7 @@ export function PagePreview({
   height: number;
   children: ReactNode;
   onError: (message: string) => void;
+  onReady?: (index: number) => void;
   label?: string;
 }) {
   const [document, setDocument] = useState<PDFDocumentProxy>();
@@ -23,6 +25,8 @@ export function PagePreview({
   const canvas = useRef<HTMLCanvasElement>(null);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
   useEffect(() => {
     let cancelled = false;
     let task: import("pdfjs-dist").PDFDocumentLoadingTask | undefined;
@@ -66,7 +70,10 @@ export function PagePreview({
         element.height = Math.ceil(viewport.height);
         render = page.render({ canvas: element, viewport });
         await render.promise;
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          onReadyRef.current?.(pageIndex);
+        }
       })
       .catch(() => {
         if (!cancelled)

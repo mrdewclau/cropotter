@@ -8,6 +8,7 @@ import { PagePreview } from "./PagePreview.js";
 import { CropEditor } from "./CropEditor.js";
 import { getEngine } from "./lib/conversion.js";
 import { bytesUrl } from "./lib/downloads.js";
+import { labelPdfName, useLabelPdf } from "./lib/use-label-pdf.js";
 import { assertPdfBytes, friendlyError, validateFile } from "./lib/input.js";
 import {
   combinePreparedLabels,
@@ -320,6 +321,10 @@ export function BatchUpload({
         <BatchPreview
           name={preview.file.name}
           prepared={preview.prepared}
+          allowed={
+            preview.prepared.report.status !== "needs_review" ||
+            !!preview.checked
+          }
           onClose={() => setPreview(undefined)}
         />
       )}
@@ -350,21 +355,25 @@ export function BatchUpload({
 function BatchPreview({
   name,
   prepared,
+  allowed,
   onClose,
 }: {
   name: string;
   prepared: PreparedDocument;
+  allowed: boolean;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(0);
   const [failure, setFailure] = useState("");
+  const [visiblePage, setVisiblePage] = useState<number>();
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
     return () => dialog.close();
   }, []);
   const count = prepared.labels.length;
+  const pdf = useLabelPdf(prepared, index, allowed && !failure);
   return (
     <dialog
       ref={ref}
@@ -392,6 +401,7 @@ function BatchPreview({
             width={288}
             height={432}
             onError={setFailure}
+            onReady={setVisiblePage}
             label={`Formatted label ${index + 1}`}
           >
             {null}
@@ -402,7 +412,10 @@ function BatchPreview({
         <button
           className="text-button"
           disabled={index === 0}
-          onClick={() => setIndex(index - 1)}
+          onClick={() => {
+            setVisiblePage(undefined);
+            setIndex(index - 1);
+          }}
         >
           Previous label
         </button>
@@ -412,10 +425,32 @@ function BatchPreview({
         <button
           className="text-button"
           disabled={index >= count - 1}
-          onClick={() => setIndex(index + 1)}
+          onClick={() => {
+            setVisiblePage(undefined);
+            setIndex(index + 1);
+          }}
         >
           Next label
         </button>
+      </div>
+      <div className="batch-preview-download">
+        {pdf?.href && visiblePage === index ? (
+          <a
+            className="button primary"
+            href={pdf.href}
+            download={labelPdfName(name, index)}
+          >
+            Download this label
+          </a>
+        ) : (
+          <p className="batch-single-status" role="status">
+            {!allowed
+              ? "Confirm the crop review to download."
+              : failure || pdf?.failed
+                ? "This label couldn’t be exported."
+                : "Preparing this label…"}
+          </p>
+        )}
       </div>
     </dialog>
   );

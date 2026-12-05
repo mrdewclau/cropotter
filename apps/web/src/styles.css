@@ -3754,3 +3754,26 @@ summary:focus-visible,
 @media (max-width: 400px) {
   .site-header.has-more-tools nav { gap: clamp(6px, 2vw, 10px); }
 }
+
+/* Selected-page export stays within the existing label preview controls. */
+.preview-controls.with-single-pdf {
+  gap: 4px;
+}
+.single-label-link {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.batch-preview-download {
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+}
+.batch-preview-download .button {
+  min-height: 42px;
+  padding-block: 8px;
+}
+.batch-single-status {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
