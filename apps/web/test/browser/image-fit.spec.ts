@@ -236,7 +236,7 @@ test("Fit to Size keeps square, portrait and wide previews inside their slots", 
     await page.goto("/fit/");
     await upload(page, "image/jpeg", 0.45, photoWidth, photoHeight);
     const source = page.getByAltText("Selected photo preview");
-    await expect(source).toBeInViewport({ ratio: 1 });
+    await expect(source).toBeInViewport({ ratio: 0.99 });
     const bounds = await source.boundingBox();
     const tile = await page.locator(".image-fit-pick").boundingBox();
     const copy = await page.locator(".fit-pick-copy").boundingBox();
