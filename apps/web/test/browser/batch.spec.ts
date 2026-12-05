@@ -79,9 +79,20 @@ test("keeps a flagged file out of printing until it is cropped and checked", asy
   await page
     .getByRole("button", { name: "Preview labels for split.pdf" })
     .click();
-  await expect(
-    page.getByRole("dialog").getByRole("img", { name: "Formatted label 1" }),
-  ).toBeVisible();
+  const preview = page
+    .getByRole("dialog")
+    .getByRole("img", { name: "Formatted label 1" });
+  for (const [width, height] of [
+    [390, 844],
+    [568, 320],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(preview).toBeVisible();
+    const dimensions = (await preview.boundingBox())!;
+    expect(dimensions.width / dimensions.height).toBeCloseTo(2 / 3, 2);
+    expect(dimensions.y + dimensions.height).toBeLessThanOrEqual(height);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Close preview" }).click();
   await ack.check();
   await expect(output).toBeEnabled();

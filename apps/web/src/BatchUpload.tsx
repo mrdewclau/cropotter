@@ -382,20 +382,22 @@ function BatchPreview({
         </button>
       </header>
       <p className="batch-filename">{name}</p>
-      {failure ? (
-        <p role="alert">{failure}</p>
-      ) : (
-        <PagePreview
-          source={prepared.pdf}
-          pageIndex={index}
-          width={288}
-          height={432}
-          onError={setFailure}
-          label={`Formatted label ${index + 1}`}
-        >
-          {null}
-        </PagePreview>
-      )}
+      <div className="batch-preview-frame">
+        {failure ? (
+          <p role="alert">{failure}</p>
+        ) : (
+          <PagePreview
+            source={prepared.pdf}
+            pageIndex={index}
+            width={288}
+            height={432}
+            onError={setFailure}
+            label={`Formatted label ${index + 1}`}
+          >
+            {null}
+          </PagePreview>
+        )}
+      </div>
       <div className="batch-preview-nav">
         <button
           className="text-button"

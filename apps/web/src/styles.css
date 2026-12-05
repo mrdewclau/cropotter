@@ -3089,5 +3089,19 @@ summary:focus-visible,
   max-height: 94dvh;
 }
 .batch-preview h2, .batch-preview p { margin: 0; }
-.batch-preview .source-page { width: min(100%, 50dvh, 288px); margin: auto; }
+/* Fit one 4 × 6 page inside the space remaining after the modal controls. */
+.batch-preview-frame {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+.batch-preview .source-page {
+  width: min(100%, max(40px, calc((100dvh - 150px) * 2 / 3)), 288px);
+  height: auto;
+}
+@supports (height: 1cqh) {
+  .batch-preview .source-page { width: min(100cqw, calc(100cqh * 2 / 3), 288px); }
+}
 .batch-preview-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
