@@ -154,7 +154,7 @@ it("prepares a 96 MB MP4 and serves seekable bytes without a large JSON payload"
   }
 });
 
-import { inspectVideoProbe } from "../server/video.js";
+import { encodeProgressReader, inspectVideoProbe } from "../server/video.js";
 it("distinguishes VP9-in-MP4 from Apple-friendly picture and audio", () => {
   const data = {
     format: { duration: "15.51" },
@@ -249,4 +249,14 @@ it("keeps Instagram's nested share paths and refuses cross-platform handoffs", a
       location: "https://www.facebook.com/reel/123",
     })),
   ).rejects.toMatchObject({ code: "VIDEO_SHARE_UNAVAILABLE" });
+});
+
+it("reports measured FFmpeg timestamps monotonically and never marks the file ready", () => {
+  const values: number[] = [];
+  const progress = encodeProgressReader(80, (value) => values.push(value));
+  progress("out_time_us=N/A\nframe=0\nout_ti");
+  progress("me_us=0\nprogress=continue\nout_time_us=20000000\n");
+  progress("out_time_us=19000000\r\n");
+  progress("out_time_us=80000000\nprogress=end\n");
+  expect(values).toEqual([0, 25, 99]);
 });
