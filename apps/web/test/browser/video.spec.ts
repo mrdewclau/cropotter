@@ -3,17 +3,26 @@ import { expect, test } from "@playwright/test";
 test("video page prepares and saves an MP4 without navigating", async ({
   page,
 }) => {
-  await page.route("**/api/video", async (route) => {
+  await page.route("**/api/video-jobs", async (route) => {
     expect(route.request().method()).toBe("POST");
     expect(route.request().postDataJSON()).toEqual({
       url: "https://youtu.be/BaW_jenozKc",
     });
-    await route.fulfill({
+    await route.fulfill({ status: 202, json: { id: "a".repeat(48) } });
+  });
+  await page.route("**/api/video-jobs/" + "a".repeat(48), (route) =>
+    route.fulfill({ json: { state: "ready" } }),
+  );
+  await page.route("**/api/video-jobs/" + "a".repeat(48) + "/file", (route) =>
+    route.fulfill({
       status: 200,
       contentType: "video/mp4",
+      headers: {
+        "Content-Disposition": 'attachment; filename="cropotter-video.mp4"',
+      },
       body: Buffer.from("1234ftypisom0000"),
-    });
-  });
+    }),
+  );
   await page.goto("/video/");
   await expect(
     page.getByRole("heading", { name: "LET’S SAVE THAT VIDEO." }),
@@ -36,7 +45,7 @@ test("video page prepares and saves an MP4 without navigating", async ({
 });
 
 test("video page explains an unavailable post", async ({ page }) => {
-  await page.route("**/api/video", (route) =>
+  await page.route("**/api/video-jobs", (route) =>
     route.fulfill({
       status: 422,
       contentType: "application/json",

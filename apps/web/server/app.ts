@@ -119,7 +119,11 @@ export function createApp(options: AppOptions = {}) {
         json(res, 200, { enabled: videoEnabled });
         return;
       }
-      if (url.pathname === "/api/video") {
+      if (
+        url.pathname === "/api/video" ||
+        url.pathname === "/api/video-jobs" ||
+        url.pathname.startsWith("/api/video-jobs/")
+      ) {
         await video(req, res);
         return;
       }

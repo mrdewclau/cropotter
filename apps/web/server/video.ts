@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { lookup } from "node:dns/promises";
 import { createReadStream } from "node:fs";
@@ -13,7 +14,10 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { isPublicAddress, LinkError } from "./url-policy.js";
 
-const MAX = 24 * 1024 * 1024;
+const LEGACY_MAX = 24 * 1024 * 1024;
+export const VIDEO_MAX = 100_000_000;
+const TTL = 120_000;
+const JOB_TIMEOUT = 150_000;
 export function canonicalVideo(value: string): URL {
   try {
     if (value.length > 2048) throw Error();
@@ -110,7 +114,7 @@ export function allowedVideoHost(host: string): boolean {
   return suffixes.some((s) => host === s || host.endsWith("." + s));
 }
 
-async function proxy() {
+async function proxy(max: number) {
   const sockets = new Set<Socket>();
   let received = 0;
   let closed = false;
@@ -152,7 +156,7 @@ async function proxy() {
       keep(target);
       target.on("data", (chunk: Buffer) => {
         received += chunk.length;
-        if (received > MAX + 8 * 1024 * 1024) close();
+        if (received > max + 24 * 1024 * 1024) close();
       });
       target.once("connect", () => {
         client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
@@ -182,8 +186,9 @@ async function extract(
   dir: string,
   signal: AbortSignal,
   executable: string,
+  max: number,
 ) {
-  const gateway = await proxy();
+  const gateway = await proxy(max);
   try {
     signal.throwIfAborted();
     await new Promise<void>((resolve, reject) => {
@@ -228,7 +233,7 @@ async function extract(
           "--postprocessor-args",
           "ffmpeg_i:-protocol_whitelist file,pipe",
           "--max-filesize",
-          String(MAX),
+          String(max),
           "--no-cache-dir",
           "--no-mtime",
           "--no-part",
@@ -267,11 +272,15 @@ async function extract(
             let size = 0;
             for (const f of files)
               size += (await stat(join(dir, f)).catch(() => null))?.size ?? 0;
-            if (size > 60 * 1024 * 1024) kill();
+            if (size > 2 * max + 8 * 1024 * 1024) kill();
           })
           .catch(() => kill());
       }, 150);
-      child.once("error", reject);
+      child.once("error", (error) => {
+        clearInterval(interval);
+        signal.removeEventListener("abort", kill);
+        reject(error);
+      });
       child.once("close", (code) => {
         clearInterval(interval);
         signal.removeEventListener("abort", kill);
@@ -291,15 +300,101 @@ async function extract(
   }
 }
 
+type Ready = { file: string; size: number };
+type Job = {
+  controller: AbortController;
+  state: "preparing" | "ready" | "failed" | "canceled";
+  dir?: string;
+  ready?: Ready;
+  message?: string;
+  expires: number;
+  transfer: boolean;
+  attempts: number;
+  completed?: boolean;
+  timer?: ReturnType<typeof setTimeout>;
+};
+
+async function verifyOutput(dir: string, max: number): Promise<Ready> {
+  const file = join(dir, "video.mp4");
+  const info = await stat(file).catch(() => null);
+  if (!info?.isFile() || info.size < 12 || info.size > max)
+    throw new LinkError(
+      422,
+      "VIDEO_FILE",
+      `No compatible MP4 within the ${max === VIDEO_MAX ? 100 : 24} MB limit was available.`,
+    );
+  const handle = await open(file, "r");
+  const head = Buffer.alloc(12);
+  try {
+    await handle.read(head, 0, head.length, 0);
+  } finally {
+    await handle.close();
+  }
+  if (head.toString("ascii", 4, 8) !== "ftyp")
+    throw new LinkError(
+      422,
+      "VIDEO_FORMAT",
+      "This video didn’t return a compatible MP4.",
+    );
+  return { file, size: info.size };
+}
+
+async function sendFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ready: Ready,
+  signal?: AbortSignal,
+) {
+  let start = 0,
+    end = ready.size - 1;
+  if (req.headers.range) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+    if (m && (m[1] || m[2])) {
+      if (m[1]) start = Number(m[1]);
+      else start = Math.max(0, ready.size - Number(m[2]));
+      if (m[1] && m[2]) end = Math.min(end, Number(m[2]));
+    } else start = -1;
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 0 ||
+      start > end ||
+      start >= ready.size
+    ) {
+      res.writeHead(416, {
+        "Content-Range": `bytes */${ready.size}`,
+        "Cache-Control": "no-store",
+      });
+      res.end();
+      return;
+    }
+    res.setHeader("Content-Range", `bytes ${start}-${end}/${ready.size}`);
+  }
+  res.writeHead(req.headers.range ? 206 : 200, {
+    "Content-Type": "video/mp4",
+    "Content-Length": end - start + 1,
+    "Cache-Control": "no-store",
+    "Content-Disposition": 'attachment; filename="cropotter-video.mp4"',
+    "Accept-Ranges": "bytes",
+    "X-Content-Type-Options": "nosniff",
+  });
+  if (req.method === "HEAD") {
+    res.end();
+    return;
+  }
+  await pipeline(createReadStream(ready.file, { start, end }), res, { signal });
+}
+
 export function createVideoRoute(
   enabled: boolean,
   trustProxy: boolean,
   run = extract,
 ) {
-  let active = false;
-  let nextGlobal = 0;
+  let active = false,
+    nextGlobal = 0;
   const clients = new Map<string, number>();
-  const reply = (res: ServerResponse, code: number, message: string) => {
+  const jobs = new Map<string, Job>();
+  const json = (res: ServerResponse, code: number, body: unknown) => {
     if (res.destroyed) return;
     if (res.headersSent) {
       res.destroy();
@@ -309,19 +404,71 @@ export function createVideoRoute(
       "Content-Type": "application/json",
       "Cache-Control": "no-store",
     });
-    res.end(JSON.stringify({ message }));
+    res.end(JSON.stringify(body));
   };
+  const reply = (res: ServerResponse, code: number, message: string) =>
+    json(res, code, { message });
+  const clean = (dir?: string) =>
+    dir
+      ? rm(dir, { recursive: true, force: true }).catch(() => undefined)
+      : Promise.resolve();
+  function expire(id: string, job: Job) {
+    clearTimeout(job.timer);
+    const delay = Math.max(1, job.expires - Date.now());
+    job.timer = setTimeout(() => {
+      if (job.transfer) {
+        job.expires = Date.now() + TTL;
+        expire(id, job);
+        return;
+      }
+      jobs.delete(id);
+      void clean(job.dir);
+    }, delay);
+    job.timer.unref();
+  }
+  const workdir = () =>
+    mkdtemp(join(process.env.CROPOTTER_VIDEO_TMP ?? tmpdir(), "crop-video-"));
+  async function prepare(id: string, job: Job, url: URL) {
+    const timer = setTimeout(() => job.controller.abort(), JOB_TIMEOUT);
+    try {
+      job.dir = await workdir();
+      await run(
+        url,
+        job.dir,
+        job.controller.signal,
+        process.env.CROPOTTER_YTDLP ?? "yt-dlp",
+        VIDEO_MAX,
+      );
+      job.controller.signal.throwIfAborted();
+      job.ready = await verifyOutput(job.dir, VIDEO_MAX);
+      job.controller.signal.throwIfAborted();
+      job.state = "ready";
+    } catch (e) {
+      if (job.state !== "canceled") {
+        job.state = "failed";
+        job.message = job.controller.signal.aborted
+          ? "This video took too long. Try a shorter public video."
+          : e instanceof LinkError
+            ? e.message
+            : "The video downloader is temporarily unavailable.";
+      }
+      await clean(job.dir);
+      job.dir = undefined;
+    } finally {
+      clearTimeout(timer);
+      active = false;
+      job.expires = Date.now() + TTL;
+      expire(id, job);
+    }
+  }
   return async (req: IncomingMessage, res: ServerResponse) => {
+    const path = (req.url ?? "").split("?")[0];
     if (!enabled)
       return reply(
         res,
         503,
         "Video downloads aren’t available on this server.",
       );
-    if (req.method !== "POST") {
-      res.setHeader("Allow", "POST");
-      return reply(res, 405, "Use POST.");
-    }
     if (
       (req.headers.origin &&
         !["https://", "http://"].some(
@@ -330,11 +477,74 @@ export function createVideoRoute(
       req.headers["sec-fetch-site"] === "cross-site"
     )
       return reply(res, 403, "Request not allowed.");
+    const ticket = /^\/api\/video-jobs\/([a-f0-9]{48})(\/file)?$/.exec(path);
+    if (ticket) {
+      const [, id, file] = ticket,
+        job = jobs.get(id);
+      if (
+        !job ||
+        (job.state !== "preparing" &&
+          job.expires <= Date.now() &&
+          !job.transfer)
+      )
+        return reply(
+          res,
+          404,
+          "This download has expired. Paste the link again.",
+        );
+      if (file) {
+        if (req.method !== "GET" && req.method !== "HEAD")
+          return reply(res, 405, "Use GET.");
+        if (
+          job.state !== "ready" ||
+          !job.ready ||
+          job.transfer ||
+          job.attempts >= 8
+        )
+          return reply(
+            res,
+            409,
+            "This download is not ready or is already in progress.",
+          );
+        if (req.method === "GET") {
+          job.transfer = true;
+          job.attempts++;
+        }
+        try {
+          await sendFile(req, res, job.ready, AbortSignal.timeout(JOB_TIMEOUT));
+          if (req.method === "GET" && !req.headers.range) job.completed = true;
+        } catch {
+          if (!res.destroyed) res.destroy();
+        } finally {
+          job.transfer = false;
+          if (req.method === "GET") expire(id, job);
+        }
+        return;
+      }
+      if (req.method === "DELETE") {
+        if (job.state === "preparing") {
+          job.state = "canceled";
+          job.controller.abort();
+        } else if (!job.transfer) {
+          jobs.delete(id);
+          clearTimeout(job.timer);
+          await clean(job.dir);
+        }
+        return json(res, 200, { state: job.state });
+      }
+      if (req.method !== "GET") return reply(res, 405, "Use GET.");
+      return json(res, 200, { state: job.state, message: job.message });
+    }
+    if (path !== "/api/video" && path !== "/api/video-jobs")
+      return reply(res, 404, "Not found.");
+    if (req.method !== "POST") {
+      res.setHeader("Allow", "POST");
+      return reply(res, 405, "Use POST.");
+    }
     if (
       req.headers["content-type"]?.split(";")[0].trim() !== "application/json"
     )
       return reply(res, 415, "Send a video link as JSON.");
-    let url: URL;
     let dir: string | undefined;
     let ownsSlot = false;
     const controller = new AbortController();
@@ -356,7 +566,7 @@ export function createVideoRoute(
       } catch {
         /* validation below */
       }
-      url = canonicalVideo(typeof value === "string" ? value : "");
+      const url = canonicalVideo(typeof value === "string" ? value : "");
       const now = Date.now();
       const hint = req.headers["x-cropotter-client-ip"];
       const ip =
@@ -364,11 +574,18 @@ export function createVideoRoute(
           ? hint
           : (req.socket.remoteAddress ?? "");
       for (const [key, until] of clients) if (until <= now) clients.delete(key);
+      const stored = [...jobs.entries()].filter(([, j]) => j.state === "ready");
+      const reclaim =
+        stored.length >= 2
+          ? stored.find(([, j]) => j.completed && !j.transfer)
+          : undefined;
       if (
         active ||
         now < nextGlobal ||
         clients.has(ip) ||
-        clients.size >= 4096
+        clients.size >= 4096 ||
+        (stored.length >= 2 && !reclaim) ||
+        jobs.size >= 32
       ) {
         res.setHeader("Retry-After", "12");
         return reply(
@@ -380,48 +597,44 @@ export function createVideoRoute(
       active = ownsSlot = true;
       nextGlobal = now + 2000;
       clients.set(ip, now + 12000);
+      if (reclaim) {
+        const [id, j] = reclaim;
+        jobs.delete(id);
+        clearTimeout(j.timer);
+        await clean(j.dir);
+      }
+      if (path === "/api/video-jobs") {
+        const id = randomBytes(24).toString("hex");
+        const job: Job = {
+          controller: new AbortController(),
+          state: "preparing",
+          expires: 0,
+          transfer: false,
+          attempts: 0,
+        };
+        jobs.set(id, job);
+        ownsSlot = false;
+        res.off("close", cancel);
+        json(res, 202, { id });
+        void prepare(id, job, url);
+        return;
+      }
       timeout = setTimeout(cancel, 30_000);
-      dir = await mkdtemp(
-        join(process.env.CROPOTTER_VIDEO_TMP ?? tmpdir(), "crop-video-"),
-      );
+      dir = await workdir();
       await run(
         url,
         dir,
         controller.signal,
         process.env.CROPOTTER_YTDLP ?? "yt-dlp",
+        LEGACY_MAX,
       );
       controller.signal.throwIfAborted();
-      const file = join(dir, "video.mp4");
-      const info = await stat(file).catch(() => null);
-      if (!info?.isFile() || info.size < 12 || info.size > MAX)
-        throw new LinkError(
-          422,
-          "VIDEO_FILE",
-          "No MP4 under 24 MB was available for this video.",
-        );
-      const handle = await open(file, "r");
-      const head = Buffer.alloc(12);
-      try {
-        await handle.read(head, 0, head.length, 0);
-      } finally {
-        await handle.close();
-      }
-      if (head.toString("ascii", 4, 8) !== "ftyp")
-        throw new LinkError(
-          422,
-          "VIDEO_FORMAT",
-          "This video didn’t return a compatible MP4.",
-        );
-      res.writeHead(200, {
-        "Content-Type": "video/mp4",
-        "Content-Length": info.size,
-        "Content-Disposition": 'attachment; filename="cropotter-video.mp4"',
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
-      });
-      await pipeline(createReadStream(file), res, {
-        signal: controller.signal,
-      });
+      await sendFile(
+        req,
+        res,
+        await verifyOutput(dir, LEGACY_MAX),
+        controller.signal,
+      );
     } catch (e) {
       if (e instanceof LinkError) reply(res, e.status, e.message);
       else if (controller.signal.aborted)
@@ -434,8 +647,7 @@ export function createVideoRoute(
     } finally {
       clearTimeout(timeout);
       res.off("close", cancel);
-      if (dir)
-        await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      await clean(dir);
       if (ownsSlot) active = false;
     }
   };
