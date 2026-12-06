@@ -1,5 +1,10 @@
 # Pick up CropOtter here
 
+## Photos to PDF
+
+More → Photos to PDF arranges local photos into one upright, ordered PDF.
+See [supported formats and verification](docs/photos-to-pdf.md).
+
 ## Video to Audio
 
 More → Video to Audio extracts the primary soundtrack without uploads or

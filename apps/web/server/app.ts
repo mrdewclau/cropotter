@@ -266,7 +266,8 @@ export function createApp(options: AppOptions = {}) {
       if (
         pathname === "/video" ||
         pathname === "/fit" ||
-        pathname === "/audio"
+        pathname === "/audio" ||
+        pathname === "/photos-to-pdf"
       ) {
         res.writeHead(308, { Location: pathname + "/" });
         res.end();
@@ -292,7 +293,8 @@ export function createApp(options: AppOptions = {}) {
               ? "/agents/index.html"
               : pathname === "/video/" ||
                   pathname === "/fit/" ||
-                  pathname === "/audio/"
+                  pathname === "/audio/" ||
+                  pathname === "/photos-to-pdf/"
                 ? "/index.html"
                 : pathname),
       );

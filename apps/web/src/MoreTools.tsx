@@ -128,6 +128,22 @@ export function MoreTools({ videoAvailable }: { videoAvailable: boolean }) {
             </span>
           </a>
         </li>
+        <li>
+          <a
+            href="/photos-to-pdf/"
+            target="_blank"
+            rel="noopener"
+            onClick={closeAndFocus}
+          >
+            <span className="more-tools-icon">
+              <Icon name="download" size={16} />
+            </span>
+            <span>
+              <strong>Photos to PDF</strong>
+              <small>Arrange photos in one PDF</small>
+            </span>
+          </a>
+        </li>
       </ul>
     </div>
   );
