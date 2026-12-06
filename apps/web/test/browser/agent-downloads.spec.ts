@@ -108,22 +108,47 @@ test("clipboard failure leaves selected text on the same screen", async ({
     });
     document.execCommand = () => false;
   });
-  await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto("/agents/");
-  await page.getByRole("button", { name: "Copy setup prompt" }).click();
-  const manual = page.getByRole("textbox", { name: "CropOtter setup prompt" });
-  await expect(manual).toBeFocused();
-  await expect(manual).toBeInViewport({ ratio: 1 });
-  expect(
-    await manual.evaluate((el: HTMLTextAreaElement) => [
-      el.selectionStart,
-      el.selectionEnd === el.value.length,
-    ]),
-  ).toEqual([0, true]);
-  await expect(page.getByRole("status")).toContainText(
-    "Copy the selected prompt",
-  );
-  await expect(page).toHaveURL(/\/agents\/$/);
+  for (const [width, height] of [[320, 480], [320, 568], [568, 320], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/agents/");
+    await page.evaluate(() => document.fonts.ready);
+    const copy = page.getByRole("button", { name: "Copy setup prompt", exact: true });
+    await expect(copy).toBeInViewport({ ratio: 1 });
+    const point = await copy.boundingBox();
+    expect(point).not.toBeNull();
+    await page.mouse.click(point!.x + point!.width / 2, point!.y + point!.height / 2);
+    const manual = page.getByRole("textbox", { name: "CropOtter setup prompt" });
+    await expect(manual).toBeFocused();
+    await expect(manual).toBeInViewport({ ratio: 1 });
+    await expect(copy).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("link", { name: "CropOtter home" })).toBeInViewport({ ratio: 1 });
+    expect(
+      await manual.evaluate((el: HTMLTextAreaElement) => [
+        el.selectionStart,
+        el.selectionEnd === el.value.length,
+      ]),
+    ).toEqual([0, true]);
+    expect(
+      await page.evaluate(() => [
+        document.documentElement.scrollWidth,
+        document.documentElement.scrollHeight,
+        scrollX,
+        scrollY,
+      ]),
+    ).toEqual([width, height, 0, 0]);
+    expect(
+      await page.locator(".workspace").evaluate((el) => [
+        el.scrollWidth <= el.clientWidth + 1,
+        el.scrollHeight <= el.clientHeight + 1,
+        el.scrollLeft,
+        el.scrollTop,
+      ]),
+    ).toEqual([true, true, 0, 0]);
+    await expect(page.getByRole("status")).toContainText(
+      "Copy the selected prompt",
+    );
+    await expect(page).toHaveURL(/\/agents\/$/);
+  }
 });
 
 test("setup remains reachable with enlarged text and has no accessibility violations", async ({
