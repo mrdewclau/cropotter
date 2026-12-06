@@ -10,6 +10,7 @@ import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchPublicPdf } from "./pdf-fetch.js";
 import { createVideoRoute } from "./video.js";
+import { createVideoMcpRoute } from "./video-mcp.js";
 import { LinkError } from "./url-policy.js";
 
 const MIME: Record<string, string> = {
@@ -86,6 +87,7 @@ export function createApp(options: AppOptions = {}) {
   const videoEnabled =
     options.videoEnabled ?? process.env.CROPOTTER_VIDEO_ENABLED === "1";
   const video = createVideoRoute(videoEnabled, trustProxy);
+  const videoMcp = createVideoMcpRoute(video, videoEnabled);
   const clients = new Map<
     string,
     { tokens: number; updated: number; active: number }
@@ -113,6 +115,10 @@ export function createApp(options: AppOptions = {}) {
       }
       if (url.pathname === "/healthz") {
         json(res, 200, { ok: true, service: "cropotter" });
+        return;
+      }
+      if (url.pathname === "/mcp") {
+        await videoMcp(req, res);
         return;
       }
       if (url.pathname === "/api/video-status") {
