@@ -263,7 +263,11 @@ export function createApp(options: AppOptions = {}) {
         json(res, 404, { message: "Not found." });
         return;
       }
-      if (pathname === "/video" || pathname === "/fit") {
+      if (
+        pathname === "/video" ||
+        pathname === "/fit" ||
+        pathname === "/audio"
+      ) {
         res.writeHead(308, { Location: pathname + "/" });
         res.end();
         return;
@@ -273,6 +277,12 @@ export function createApp(options: AppOptions = {}) {
         res.end();
         return;
       }
+      if (pathname === "/audio/") {
+        res.setHeader(
+          "Content-Security-Policy",
+          CSP.replace("media-src 'self'", "media-src 'self' blob:"),
+        );
+      }
       const file = resolve(
         root,
         "." +
@@ -280,7 +290,9 @@ export function createApp(options: AppOptions = {}) {
             ? "/index.html"
             : pathname === "/agents/"
               ? "/agents/index.html"
-              : pathname === "/video/" || pathname === "/fit/"
+              : pathname === "/video/" ||
+                  pathname === "/fit/" ||
+                  pathname === "/audio/"
                 ? "/index.html"
                 : pathname),
       );

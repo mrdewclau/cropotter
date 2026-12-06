@@ -112,6 +112,22 @@ export function MoreTools({ videoAvailable }: { videoAvailable: boolean }) {
             </span>
           </a>
         </li>
+        <li>
+          <a
+            href="/audio/"
+            target="_blank"
+            rel="noopener"
+            onClick={closeAndFocus}
+          >
+            <span className="more-tools-icon">
+              <Icon name="download" size={16} />
+            </span>
+            <span>
+              <strong>Video to Audio</strong>
+              <small>Extract the soundtrack</small>
+            </span>
+          </a>
+        </li>
       </ul>
     </div>
   );

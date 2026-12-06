@@ -1,0 +1,5 @@
+Video to Audio includes Mediabunny 1.66.5, available under the Mozilla Public
+License Version 2.0. Mediabunny is included without modifications to its source.
+License: https://cropotter.com/notices/mediabunny-license.txt
+Corresponding source: https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.5.tgz
+Upstream: https://github.com/Vanilagy/mediabunny
