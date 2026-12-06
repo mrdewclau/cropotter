@@ -5,604 +5,104 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
       name="description"
-      content="Use CropOtter in Claude Desktop or a supported ChatGPT environment. Download label-formatting tools, setup guides and verified release checksums."
+      content="One prompt to set up CropOtter Labels, Video Downloader, and Fit to Size with your agent."
     />
-    <title>CropOtter for your AI — Your labels. Ready to go.</title>
+    <title>CropOtter for your AI — Copy. Paste. Done.</title>
     <link rel="icon" href="/brand/CropOtter-CO-icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./__STYLE__" />
     <script type="module" src="./__SCRIPT__"></script>
   </head>
   <body>
-    <div class="download-shell">
+    <div class="setup-shell">
       <header class="site-header">
-        <a class="brand" href="/" aria-label="CropOtter home"
-          ><img
+        <a class="brand" href="/" aria-label="CropOtter home">
+          <img
             src="/brand/CropOtter-CO-icon.svg"
-            width="36"
-            height="36"
+            width="35"
+            height="35"
             alt=""
-          /><span>CropOtter</span></a
-        >
-        <span class="header-purpose">YOUR LABELS. READY TO GO.</span>
-        <a class="back-link" href="/"
-          >Format a PDF <span aria-hidden="true">↗</span></a
+          />
+          <span>CropOtter</span>
+        </a>
+        <span class="system-label"
+          >AGENT SETUP <b aria-hidden="true">↗</b></span
         >
       </header>
       <main>
-        <div class="workspace">
-          <nav class="workspace-nav" aria-label="Agent downloads">
-            <div role="tablist" aria-label="Choose your agent">
-              <button
-                id="claude-tab"
-                role="tab"
-                aria-selected="true"
-                aria-controls="claude-desktop"
-                aria-label="Claude Desktop"
-              >
-                <img
-                  src="/brand/anthropic/claude-icon-rounded.svg"
-                  width="22"
-                  height="22"
-                  alt=""
-                /><span>Claude<span class="tab-detail"> Desktop</span></span>
-              </button>
-              <button
-                id="chatgpt-tab"
-                role="tab"
-                aria-selected="false"
-                aria-controls="chatgpt"
-                tabindex="-1"
-              >
-                ChatGPT
-              </button>
-              <button
-                id="other-tab"
-                role="tab"
-                aria-selected="false"
-                aria-controls="other-agents"
-                aria-label="Other agents"
-                tabindex="-1"
-              >
-                <span>Other<span class="tab-detail"> agents</span></span>
-              </button>
-            </div>
-            <span class="workspace-label">THE MAILROOM, CONNECTED</span>
-          </nav>
-          <section
-            class="client-panel claude-panel"
-            id="claude-desktop"
-            role="tabpanel"
-            aria-labelledby="claude-tab"
-          >
-            <div class="hero">
-              <p class="eyebrow claude-identity">
-                <span>FOR</span
-                ><img
-                  src="/brand/anthropic/claude-logo-slate.svg"
-                  width="147"
-                  height="32"
-                  alt="Claude"
-                />
-              </p>
-              <h1>YOUR LABELS.<br /><span>IN CLAUDE.</span></h1>
-              <p class="intro">
-                Print-ready 4 × 6 PDF, PNG and ZIP.<br />Right from your chat.
-              </p>
-              <div class="primary-actions">
-                <a
-                  class="button primary"
-                  href="https://github.com/mrdewclau/cropotter/releases/download/claude-desktop-v0.1.2/cropotter-0.1.2-macos-universal.mcpb"
-                  ><svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                  >
-                    <path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6" /></svg
-                  >Download for Mac</a
-                >
-                <button class="text-button" data-dialog="install-dialog">
-                  How to install
-                </button>
-              </div>
-              <p class="requirements">
-                macOS 13.5+<span class="hardware">
-                  · Apple Silicon &amp; Intel</span
-                ><br /><span class="runtime"
-                  >v0.1.2 · 117 MB · Runtime included</span
-                >
-              </p>
-            </div>
-            <div class="setup-guide" aria-label="Three steps to get started">
-              <p class="eyebrow">FROM DOWNLOAD TO DONE</p>
-              <ol class="setup-steps">
-                <li>
-                  <span class="step-number">01</span>
-                  <div>
-                    <h2>Open it.</h2>
-                    <p>Open the downloaded .mcpb file in Claude Desktop.</p>
-                  </div>
-                </li>
-                <li>
-                  <span class="step-number">02</span>
-                  <div>
-                    <h2>Pick a folder.</h2>
-                    <p>
-                      Choose a private <strong>Label workspace</strong> for your
-                      PDFs and finished files.
-                    </p>
-                  </div>
-                </li>
-                <li>
-                  <span class="step-number">03</span>
-                  <div>
-                    <h2>Ask Claude.</h2>
-                    <p>
-                      Save your PDF there. Give Claude its file path, then ask
-                      CropOtter to format it.
-                    </p>
-                  </div>
-                </li>
-              </ol>
-              <div class="file-output" aria-hidden="true">
-                <span>PDF</span><span>PNG</span><span>ZIP</span
-                ><span>4 × 6. READY TO GO.</span>
-              </div>
-            </div>
-          </section>
-          <section
-            class="client-panel chatgpt-panel"
-            id="chatgpt"
-            role="tabpanel"
-            aria-labelledby="chatgpt-tab"
-            hidden
-          >
-            <div class="hero">
-              <p class="eyebrow client-identity">
-                <span>FOR</span><span class="chatgpt-name">ChatGPT</span>
-              </p>
-              <h1>YOUR LABELS.<br /><span>IN CHATGPT.</span></h1>
-              <p class="intro">
-                The CropOtter engine. Your chat.<br />4 × 6 PDF, PNG and ZIP.
-              </p>
-              <div class="primary-actions">
-                <a
-                  class="button primary"
-                  href="https://github.com/mrdewclau/cropotter/releases/download/chatgpt-plugin-v0.1.0/cropotter-chatgpt-0.1.0.zip"
-                  ><svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                  >
-                    <path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6" /></svg
-                  >Download plugin ZIP</a
-                >
-                <button
-                  class="text-button"
-                  data-dialog="chatgpt-install-dialog"
-                >
-                  How to install
-                </button>
-              </div>
-              <p class="requirements">
-                ChatGPT preview<span class="hardware"> · Node 24+</span>
-                <br /><span class="runtime"
-                  >v0.1.0 · 105 KB · Runtime required</span
-                >
-              </p>
-            </div>
-            <div class="setup-guide" aria-label="Three steps to use the plugin">
-              <p class="eyebrow">FROM DOWNLOAD TO DONE</p>
-              <ol class="setup-steps">
-                <li>
-                  <span class="step-number">01</span>
-                  <div>
-                    <h2>Add the plugin.</h2>
-                    <p>In Plugins, choose +, then Upload plugin archive.</p>
-                  </div>
-                </li>
-                <li>
-                  <span class="step-number">02</span>
-                  <div>
-                    <h2>Start a chat.</h2>
-                    <p>
-                      Enable CropOtter in Chat or Work with Node 24+, npm and
-                      file access.
-                    </p>
-                  </div>
-                </li>
-                <li>
-                  <span class="step-number">03</span>
-                  <div>
-                    <h2>Ask for the fit.</h2>
-                    <p>
-                      Provide your PDF and choose a name, format and resolution.
-                    </p>
-                  </div>
-                </li>
-              </ol>
-              <div class="file-output" aria-hidden="true">
-                <span>PDF</span><span>PNG</span><span>ZIP</span>
-                <span>4 × 6. READY TO GO.</span>
-              </div>
-            </div>
-          </section>
-          <section
-            id="other-agents"
-            class="other-panel"
-            role="tabpanel"
-            aria-labelledby="other-tab"
-            hidden
-          >
-            <h1 class="sr-only">CropOtter for other AI agents</h1>
-            <article class="agent-card">
-              <p class="eyebrow">01 / ONLINE CONNECTION</p>
-              <h2>Video MCP.</h2>
-              <p>Send a public video link to your agent and get an MP4.</p>
-              <a
-                class="button secondary"
-                href="./guide.md#download-public-videos-from-an-agent"
-                >Connect video tools</a
-              >
-            </article>
-            <article class="agent-card">
-              <p class="eyebrow">02 / LOCAL CONNECTION</p>
-              <h2>Local MCP.</h2>
-              <p>Fit photos and labels without uploading. Requires Node 24+.</p>
-              <a class="button secondary" href="./__PACKAGE__"
-                >Download MCP package</a
-              >
-            </article>
-            <article class="agent-card">
-              <p class="eyebrow">03 / YOUR AGENT’S RUNTIME</p>
-              <h2>Agent Skill.</h2>
-              <p>Run the complete skill in a supported Node 24+ runtime.</p>
-              <a class="button secondary" href="./__SKILL__"
-                >Download Agent Skill</a
-              >
-            </article>
-          </section>
-          <div class="workspace-status">
-            <p
-              role="note"
-              aria-label="Directory status"
-              data-agent-view="claude-desktop"
-            >
-              <span class="status-dot" aria-hidden="true"></span
-              ><strong>Directory review pending.</strong>
-              <span class="status-detail"
-                >Unsigned installer; expect Claude’s security warning.</span
-              >
+        <section class="workspace" aria-labelledby="setup-heading">
+          <div class="hero">
+            <p class="eyebrow">
+              <i aria-hidden="true"></i> ONE PROMPT · THREE TOOLS
             </p>
-            <p
-              role="note"
-              aria-label="Directory status"
-              data-agent-view="chatgpt"
-              hidden
-            >
-              <span class="status-dot" aria-hidden="true"></span>
-              <strong>Not submitted to OpenAI.</strong>
-              <span class="status-detail"
-                >Web and desktop tested. Mobile unverified.</span
-              >
+            <h1 id="setup-heading">
+              CropOtter for<br class="hero-break" />
+              <span>your agent.</span>
+            </h1>
+            <p class="intro">
+              Copy the prompt. Paste it into your agent. It’ll use CropOtter’s
+              guide to set up the tools it supports.
             </p>
-            <p data-agent-view="other-agents" hidden>
-              Local tools · No CropOtter account or API key
-            </p>
-            <button
-              class="text-button"
-              data-dialog="advanced-dialog"
-              data-agent-view="other-agents"
-              hidden
-            >
-              Advanced setup
-            </button>
+            <div class="action">
+              <button id="copy" type="button" aria-describedby="feedback">
+                <svg
+                  aria-hidden="true"
+                  width="19"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                >
+                  <rect x="8" y="8" width="12" height="13" rx="2" />
+                  <path
+                    d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"
+                  />
+                </svg>
+                <span>Copy setup prompt</span>
+              </button>
+              <p class="feedback" id="feedback" role="status">
+                No CropOtter account or API key needed.
+              </p>
+              <textarea
+                id="manual"
+                hidden
+                readonly
+                aria-label="CropOtter setup prompt"
+              ></textarea>
+            </div>
           </div>
-        </div>
+          <div class="tools" role="group" aria-label="Tools included">
+            <p class="eyebrow tool-index">IN THE PROMPT</p>
+            <ul>
+              <li>
+                <span class="serial" aria-hidden="true">01</span>
+                <div>
+                  <h2>Labels</h2>
+                  <p>Make shipping labels print-ready at 4 × 6.</p>
+                </div>
+              </li>
+              <li>
+                <span class="serial" aria-hidden="true">02</span>
+                <div>
+                  <h2>Video Downloader</h2>
+                  <p>Turn a supported public link into an MP4.</p>
+                </div>
+              </li>
+              <li>
+                <span class="serial" aria-hidden="true">03</span>
+                <div>
+                  <h2>Fit to Size</h2>
+                  <p>Compress or convert images locally.</p>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </section>
       </main>
       <footer class="site-footer">
-        <span>YOUR LABELS. YOUR AGENT’S RUNTIME.</span>
-        <div>
-          <button
-            class="text-button"
-            data-dialog="privacy-dialog"
-            data-agent-view="claude-desktop"
-          >
-            Data handling</button
-          ><a
-            data-agent-view="claude-desktop"
-            href="https://github.com/mrdewclau/cropotter/releases/tag/claude-desktop-v0.1.2"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Source &amp; checksums <span aria-hidden="true">↗</span></a
-          >
-          <button
-            class="text-button"
-            data-dialog="chatgpt-privacy-dialog"
-            data-agent-view="chatgpt"
-            hidden
-          >
-            Data handling
-          </button>
-          <a
-            data-agent-view="chatgpt"
-            hidden
-            href="https://github.com/mrdewclau/cropotter/releases/tag/chatgpt-plugin-v0.1.0"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Source &amp; checksums <span aria-hidden="true">↗</span></a
-          >
-          <button
-            class="text-button"
-            data-dialog="agent-privacy-dialog"
-            data-agent-view="other-agents"
-            hidden
-          >
-            Data handling
-          </button>
-          <a
-            data-agent-view="other-agents"
-            hidden
-            href="./manifest.json"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Artifact checksums <span aria-hidden="true">↗</span></a
-          >
-        </div>
+        <span>YOUR FILES. READY TO GO.</span
+        ><span>MADE FOR THE WAY YOU WORK.</span>
       </footer>
     </div>
-    <dialog id="install-dialog" aria-labelledby="install-title">
-      <header class="dialog-header">
-        <h2 id="install-title">Install CropOtter in Claude</h2>
-        <button
-          class="icon-button"
-          data-close
-          aria-label="Close installation guide"
-        >
-          ×
-        </button>
-      </header>
-      <div class="dialog-content">
-        <ol class="dialog-steps">
-          <li>
-            <strong>Open the download.</strong> Open the .mcpb file with Claude
-            Desktop.
-          </li>
-          <li>
-            <strong>Choose a Label workspace.</strong> Pick a private folder for
-            PDFs and converted files.
-          </li>
-          <li>
-            <strong>Save a PDF there and ask Claude.</strong> Give it the file’s
-            path and your preferred output name and format.
-          </li>
-        </ol>
-        <p class="notice">
-          This installer is unsigned and directory review is pending. Review its
-          source and file access before installing. Claude may show an
-          unverified-developer warning.
-        </p>
-        <p>
-          Finished files are saved in your workspace. This extension is for
-          Claude Desktop on macOS 13.5+ (Apple Silicon and Intel), not Claude
-          web or mobile. Version 0.1.2 is 117 MB with its runtime included.
-        </p>
-      </div>
-    </dialog>
-    <dialog id="chatgpt-install-dialog" aria-labelledby="chatgpt-install-title">
-      <header class="dialog-header">
-        <h2 id="chatgpt-install-title">Install CropOtter in ChatGPT</h2>
-        <button
-          class="icon-button"
-          data-close
-          aria-label="Close ChatGPT installation guide"
-        >
-          ×
-        </button>
-      </header>
-      <div class="dialog-content">
-        <p class="notice">
-          ChatGPT preview. This ZIP is a plugin package, not a double-click
-          installer. OpenAI directory submission is being prepared; it is not
-          listed or approved.
-        </p>
-        <ol class="dialog-steps">
-          <li>
-            <strong>Add the complete package.</strong> Open ChatGPT’s Plugins
-            directory. Choose <strong>+</strong>, then
-            <strong>Upload plugin archive</strong>. Select the downloaded ZIP
-            and choose <strong>Add plugin</strong>. If your host uses a local
-            marketplace instead, extract the complete ZIP there. Keep
-            <code>plugin.json</code>, <code>skills/</code>, scripts and assets
-            together.
-          </li>
-          <li>
-            <strong>Enable CropOtter in a fresh chat.</strong> Use Chat or Work
-            when the host provides Node 24+, npm, process/file access and
-            supported native canvas dependencies. First use needs permitted
-            access to public npm dependencies; your host may request approval.
-            The skill can discover a suitable runtime already bundled by its
-            host.
-          </li>
-          <li>
-            <strong>Provide a PDF and ask for your files.</strong> Choose PDF,
-            PNG or ZIP, a name and 203 or 300 DPI. Review uncertain crops when
-            prompted. The tested web chat returned downloadable files; desktop
-            Work returned actual local file links.
-          </li>
-        </ol>
-        <p>
-          For an existing local marketplace named <code>personal</code> with an
-          entry pointing to the extracted plugin, install with
-          <code>codex plugin add cropotter@personal --json</code>. The
-          <a
-            href="https://github.com/mrdewclau/cropotter/blob/main/docs/openai-plugin/README.md"
-            target="_blank"
-            rel="noopener noreferrer"
-            >complete setup guide</a
-          >
-          and
-          <a
-            href="https://developers.openai.com/plugins/deploy/connect-chatgpt"
-            target="_blank"
-            rel="noopener noreferrer"
-            >OpenAI’s local plugin instructions</a
-          >
-          explain the supported setup.
-        </p>
-        <p>
-          Sample conversion and actual files are verified in ChatGPT web Chat
-          and desktop Work/Codex. Mobile remains unverified. Runtime, npm
-          access, plugin availability and permissions vary by plan, account and
-          host; these tests do not establish support for every environment.
-        </p>
-        <p>
-          CropOtter is free, with no payments or purchases. No CropOtter
-          account, API key or conversion subscription is needed. Your ChatGPT
-          plan, usage limits and runtime access still apply.
-        </p>
-        <p>
-          Created and maintained by <strong>James Boyd</strong>. CropOtter is
-          independent and is not endorsed by OpenAI.
-        </p>
-      </div>
-    </dialog>
-    <dialog id="chatgpt-privacy-dialog" aria-labelledby="chatgpt-privacy-title">
-      <header class="dialog-header">
-        <h2 id="chatgpt-privacy-title">ChatGPT data handling</h2>
-        <button
-          class="icon-button"
-          data-close
-          aria-label="Close ChatGPT data handling"
-        >
-          ×
-        </button>
-      </header>
-      <div class="dialog-content">
-        <p>
-          CropOtter runs its packaged engine in the execution environment
-          available to your ChatGPT task. Local work uses local files; a cloud
-          task processes files in that cloud environment.
-        </p>
-        <p>
-          CropOtter has no account, analytics, remote conversion endpoint or
-          document database. It reads the PDF you provide and creates your
-          requested files and a manifest. First use downloads public npm
-          dependencies without uploading your PDF to npm.
-        </p>
-        <p>
-          Your uploaded files, task history, outputs and retention follow
-          OpenAI’s policies and your account settings. This is not a promise
-          that attachments stay on your computer.
-        </p>
-        <p>
-          <a
-            href="https://github.com/mrdewclau/cropotter/blob/main/docs/openai-plugin/privacy.md"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Read the full data-handling statement ↗</a
-          >
-        </p>
-      </div>
-    </dialog>
-    <dialog id="agent-privacy-dialog" aria-labelledby="agent-privacy-title">
-      <header class="dialog-header">
-        <h2 id="agent-privacy-title">Your agent. Your runtime.</h2>
-        <button
-          class="icon-button"
-          data-close
-          aria-label="Close agent data handling"
-        >
-          ×
-        </button>
-      </header>
-      <div class="dialog-content">
-        <p>
-          Browser tools use the open CropOtter page. Local MCP and the
-          executable skill run in your chosen permitted runtime. CropOtter has
-          no account, analytics or remote conversion worker.
-        </p>
-        <p>
-          The host controls file access, conversation storage and output
-          presentation. Files and results you share with an AI agent remain
-          subject to that provider’s policies and your account settings.
-        </p>
-        <p>
-          <a
-            href="https://github.com/mrdewclau/cropotter/blob/main/docs/agent-tools.md"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Read the agent guide ↗</a
-          >
-        </p>
-      </div>
-    </dialog>
-    <dialog id="privacy-dialog" aria-labelledby="privacy-title">
-      <header class="dialog-header">
-        <h2 id="privacy-title">Your label stays yours.</h2>
-        <button class="icon-button" data-close aria-label="Close data handling">
-          ×
-        </button>
-      </header>
-      <div class="dialog-content">
-        <p>
-          Conversion runs on your Mac. CropOtter has no account, telemetry or
-          remote conversion service.
-        </p>
-        <p>
-          Tool handlers accept files and output paths inside your selected
-          workspace. This is an application-level boundary; the extension runs
-          with your user’s computer permissions.
-        </p>
-        <p>
-          Results and files you share with Claude follow Anthropic’s data
-          policies. Using Claude is not a promise that everything stays off
-          Anthropic’s servers.
-        </p>
-        <p>
-          CropOtter is an independent extension. Claude and Anthropic are
-          trademarks of Anthropic. The logos identify compatibility; they do not
-          indicate endorsement or directory approval.
-        </p>
-        <p>
-          <a
-            href="https://github.com/mrdewclau/cropotter/blob/main/docs/claude-submission/privacy.md"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Read the full data-handling statement ↗</a
-          >
-        </p>
-      </div>
-    </dialog>
-    <dialog
-      id="advanced-dialog"
-      class="advanced-dialog"
-      aria-labelledby="advanced-title"
-    >
-      <header class="dialog-header">
-        <h2 id="advanced-title">Advanced agent setup</h2>
-        <button
-          class="icon-button"
-          data-close
-          aria-label="Close advanced setup"
-        >
-          ×
-        </button>
-      </header>
-      <div class="dialog-content"><pre>__GUIDE__</pre></div>
-      <footer class="dialog-footer">
-        <a href="./guide.md" download>Download setup guide</a
-        ><a href="./manifest.json" target="_blank" rel="noopener noreferrer"
-          >Artifact checksums ↗</a
-        >
-      </footer>
-    </dialog>
   </body>
 </html>

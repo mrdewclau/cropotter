@@ -84,39 +84,11 @@ export function HelpDialog({
               and expired links will not work. Download the file from the
               sender, then upload it here.
             </p>
-            <h3>Use in Claude Desktop.</h3>
+            <h3>Use CropOtter with your agent.</h3>
             <p>
-              <a
-                href="/agents/#claude-desktop"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Download the Mac extension and installation guide
-              </a>
-              . No separate Node setup is needed. The extension is unsigned and
-              its Anthropic directory review is pending.
-            </p>
-            <h3>Use in ChatGPT.</h3>
-            <p>
-              <a
-                href="/agents/#chatgpt"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Download the plugin ZIP and setup guide
-              </a>
-              . Web Chat and desktop Work conversion are tested; mobile remains
-              unverified. This preview needs a supported Node 24+ runtime, npm
-              access and private plugin installation. Availability and
-              permissions vary by plan and host. It is free, with no CropOtter
-              account or API key; directory submission is being prepared.
-            </p>
-            <h3>Use with other AI agents.</h3>
-            <p>
-              Compatible browser agents can use this page's tools. For local MCP
-              and the executable skill, open the{" "}
-              <a href="/agents/">agent guide and downloads</a>. Conversions run
-              in your browser or agent runtime.
+              <a href="/agents/">Copy one setup prompt</a> for Labels, Video
+              Downloader, and Fit to Size. Paste it into your agent so it can
+              set up whichever tools its host supports.
             </p>
           </>
         )}

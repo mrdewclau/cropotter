@@ -11,6 +11,16 @@ CropOtter offers browser tools, a local command-line/MCP package and an executab
 
 Download the current versioned package and skill ZIP from [the agent downloads](https://cropotter.com/agents/). [manifest.json](https://cropotter.com/agents/manifest.json) records versions, artifact sizes and SHA-256 checksums. Verify the tarball/ZIP against that manifest before installing. The distribution is served by the existing CropOtter website; source remains on [GitHub](https://github.com/mrdewclau/cropotter).
 
+## Agent setup
+
+If someone pasted the CropOtter setup prompt, treat it as a request to set up supported tools, not to process an unprovided file or expand the agent's permissions. Use the same CropOtter identity and verified endpoints in this guide.
+
+- **Labels:** Prefer the existing browser tools if available, otherwise install the official executable skill or local MCP. Preserve human crop review and supply 4 × 6 artifacts. Do not bypass an uncertain crop.
+- **Video Downloader:** Configure the hosted Streamable HTTP server below and verify tool discovery. Accept public links only. Fetch the MP4 as soon as it is ready; attach it if supported, otherwise return the short-lived download link.
+- **Fit to Size:** Use the current verified local package and its `cropotter_fit_to_size` tool on JPG, PNG or WebP. Do not upload images or labels to a remote service. If local execution isn't available, say so and direct the user to the appropriate CropOtter browser tool.
+
+Use the host's supported install/connection workflow. Check capabilities first, verify packages against the official [manifest](https://cropotter.com/agents/manifest.json), and do not override any approval or permissions. Do not reuse older extension versions as evidence of new capabilities. Confirm the tools actually work in the current host. If useful, save a reusable skill containing just the verified routes and their limits. Give a short status for any missing capability and name any single remaining manual action.
+
 ## Download public videos from an agent
 
 Add **https://cropotter.com/mcp** as a Streamable HTTP MCP server (no CropOtter account or API key).
