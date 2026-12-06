@@ -176,3 +176,56 @@ test("formatter links to one agent setup page", async ({ page }, info) => {
     page.getByRole("link", { name: "Copy one setup prompt" }),
   ).toHaveAttribute("href", "/agents/");
 });
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`tap feedback respects ${reducedMotion}, with stable layout and honest copy confirmation`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: () => new Promise<void>((resolve) => {
+            const copy = document.querySelector("#copy")!;
+            const animations = copy.getAnimations();
+            document.documentElement.dataset.pulse = String(
+              animations.some(animation => animation.effect?.getTiming().duration === 240),
+            );
+            window.addEventListener("test-finish-copy", () => resolve(), { once: true });
+          }),
+        },
+      });
+    });
+    for (const [width, height] of [[320, 480], [568, 320], [1280, 720]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/agents/");
+      await page.evaluate(() => document.fonts.ready);
+      const copy = page.getByRole("button", { name: "Copy setup prompt", exact: true });
+      await expect(copy).toBeInViewport({ ratio: 1 });
+      const layout = () => page.evaluate(() => {
+        const button = document.querySelector<HTMLElement>("#copy")!;
+        const workspace = document.querySelector<HTMLElement>(".workspace")!;
+        return [
+          button.offsetLeft, button.offsetTop, button.offsetWidth, button.offsetHeight,
+          document.documentElement.scrollWidth, document.documentElement.scrollHeight,
+          scrollX, scrollY, workspace.scrollLeft, workspace.scrollTop,
+          workspace.scrollWidth - workspace.clientWidth, workspace.scrollHeight - workspace.clientHeight,
+        ];
+      });
+      const before = await layout();
+      expect(before.slice(4)).toEqual([width, height, 0, 0, 0, 0, 0, 0]);
+      const point = await copy.boundingBox();
+      expect(point).not.toBeNull();
+      await page.mouse.click(point!.x + point!.width / 2, point!.y + point!.height / 2);
+      await expect(page.locator("html")).toHaveAttribute("data-pulse", String(reducedMotion === "no-preference"));
+      await expect(copy).toBeInViewport({ ratio: 1 });
+      expect(await layout()).toEqual(before);
+      await expect(page.getByRole("button", { name: "Copied" })).toHaveCount(0);
+      await page.evaluate(() => window.dispatchEvent(new Event("test-finish-copy")));
+      const copied = page.getByRole("button", { name: "Copied", exact: true });
+      await expect(copied).toBeFocused();
+      await expect(copied).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("status")).toHaveText("Paste it into your agent to get started.");
+      expect(await layout()).toEqual(before);
+    }
+  });
+}

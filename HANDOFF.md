@@ -1,5 +1,14 @@
 # Pick up CropOtter here
 
+## Agent setup copy feedback
+
+The one-click agent setup page adds a 240 ms press and orange pulse when its
+copy button is activated. Clipboard success alone changes the button to
+“Copied.” Reduced Motion skips the animation; blocked clipboard access still
+selects the same prompt on the page. No scroll or automatic app navigation.
+The agent setup browser tests cover five browsers/device profiles and check
+pending/success layout at compact portrait, short landscape, and desktop sizes.
+
 ## Public X videos
 
 Video Downloader accepts direct X and Twitter post links. See [scope and verification](docs/x-video.md).
