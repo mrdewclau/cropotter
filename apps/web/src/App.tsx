@@ -609,7 +609,7 @@ export function App() {
             target="_blank"
             rel="noopener noreferrer"
           >
-            Claude + ChatGPT <span aria-hidden="true">↗</span>
+            Use with your agent <span aria-hidden="true">↗</span>
           </a>
         </footer>
       </div>
