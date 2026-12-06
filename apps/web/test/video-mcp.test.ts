@@ -93,6 +93,50 @@ it.each(["legacy", "auto"] as const)(
         body: " ".repeat(8193),
       });
       expect(large.status).toBe(413);
+      // A real browser supplies these Fetch Metadata headers when following
+      // an agent's fallback link. Node's fetch owns Sec-Fetch-Mode itself.
+      const crossSite = async (
+        path: string,
+        modeHeader: string,
+        dest: string,
+        method = "GET",
+      ) => {
+        const { request } = await import("node:http");
+        return new Promise<number | undefined>((resolve, reject) => {
+          const req = request(
+            path,
+            {
+              method,
+              headers: {
+                "Sec-Fetch-Site": "cross-site",
+                "Sec-Fetch-Mode": modeHeader,
+                "Sec-Fetch-Dest": dest,
+              },
+            },
+            (res) => {
+              res.resume();
+              res.on("end", () => resolve(res.statusCode));
+            },
+          );
+          req.once("error", reject).end();
+        });
+      };
+      expect(await crossSite(jobUrl + "/file", "navigate", "document")).toBe(
+        200,
+      );
+      expect(await crossSite(jobUrl + "/file", "cors", "empty")).toBe(403);
+      expect(await crossSite(jobUrl + "/file", "navigate", "iframe")).toBe(403);
+      expect(await crossSite(jobUrl + "/preview", "navigate", "document")).toBe(
+        403,
+      );
+      expect(
+        await crossSite(
+          base + "/api/video-jobs",
+          "navigate",
+          "document",
+          "POST",
+        ),
+      ).toBe(403);
       expect(runs).toBe(1);
     } finally {
       if (jobUrl) await fetch(jobUrl, { method: "DELETE" });

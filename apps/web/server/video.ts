@@ -948,18 +948,26 @@ export function createVideoRoute(
         503,
         "Video downloads aren’t available on this server.",
       );
+    const ticket =
+      /^\/api\/video-jobs\/([a-f0-9]{48})(?:\/(file|preview|lease))?$/.exec(
+        path,
+      );
+    // MCP hands out an expiring bearer download URL. Permit clicking that
+    // attachment cross-site, not cross-origin fetches, iframe loads, or jobs.
+    const attachmentNavigation =
+      req.method === "GET" &&
+      ticket?.[2] === "file" &&
+      !req.headers.origin &&
+      req.headers["sec-fetch-mode"] === "navigate" &&
+      req.headers["sec-fetch-dest"] === "document";
     if (
       (req.headers.origin &&
         !["https://", "http://"].some(
           (s) => req.headers.origin === s + req.headers.host,
         )) ||
-      req.headers["sec-fetch-site"] === "cross-site"
+      (req.headers["sec-fetch-site"] === "cross-site" && !attachmentNavigation)
     )
       return reply(res, 403, "Request not allowed.");
-    const ticket =
-      /^\/api\/video-jobs\/([a-f0-9]{48})(?:\/(file|preview|lease))?$/.exec(
-        path,
-      );
     if (ticket) {
       const [, id, mode] = ticket;
       const job = jobs.get(id);
