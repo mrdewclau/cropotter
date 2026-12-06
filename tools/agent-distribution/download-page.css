@@ -201,8 +201,12 @@ h1 span {
   background: #314a8c;
 }
 #copy:active {
-  transform: translateY(1px);
   box-shadow: 0 2px 0 #102452;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #copy:active {
+    transform: translateY(1px);
+  }
 }
 .feedback {
   color: var(--muted);

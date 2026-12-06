@@ -8,6 +8,17 @@ const feedback = document.querySelector("#feedback");
 const manual = document.querySelector("#manual");
 const label = copy.querySelector("span");
 manual.value = prompt;
+let tapPulse;
+function playTapPulse() {
+  if (typeof copy.animate !== "function" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  tapPulse?.cancel();
+  tapPulse = copy.animate([
+    { transform: "scale(.975)", boxShadow: "0 2px 0 #102452, 0 0 0 2px #bb58396b", offset: 0 },
+    { transform: "scale(1)", boxShadow: "0 3px 0 #102452, 0 0 0 5px #bb58394d", offset: .36 },
+    { transform: "scale(1)", boxShadow: "0 3px 0 #102452, 0 0 0 7px #bb583900", offset: 1 },
+  ], { duration: 240, easing: "ease-out" });
+}
 function selectManual() {
   manual.hidden = false;
   manual.focus({ preventScroll: true });
@@ -15,6 +26,7 @@ function selectManual() {
   manual.setSelectionRange(0, prompt.length);
 }
 copy.addEventListener("click", async () => {
+  playTapPulse();
   let copied = false;
   try {
     if (navigator.clipboard?.writeText) {
