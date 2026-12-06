@@ -512,13 +512,13 @@ test("a pasted screenshot opens in Fit without uploading or scrolling", async ({
     );
     const transfer = new DataTransfer();
     transfer.items.add(new File([data], "image.png", { type: "image/png" }));
-    document.body.dispatchEvent(
-      new ClipboardEvent("paste", {
-        bubbles: true,
-        cancelable: true,
-        clipboardData: transfer,
-      }),
-    );
+    const event = new ClipboardEvent("paste", {
+      bubbles: true,
+      cancelable: true,
+    });
+    // Firefox intentionally omits clipboard data from its synthetic constructor.
+    Object.defineProperty(event, "clipboardData", { value: transfer });
+    document.body.dispatchEvent(event);
   });
   await expect(page.getByAltText("Selected photo preview")).toBeInViewport({
     ratio: 1,
