@@ -27,7 +27,7 @@ export function createVideoMcpRoute(
   let active = 0;
   const mcp = createMcpHandler(
     ({ requestInfo }) => {
-      const requester = requestInfo.headers.get("x-cropotter-adapter-key");
+      const requester = requestInfo?.headers.get("x-cropotter-adapter-key");
       // The synthetic request belongs to this adapter, not to the caller.
       const owner = requester ? requestOwners.get(requester) : undefined;
       if (!owner) throw Error("Missing request context");
@@ -193,7 +193,22 @@ export function createVideoMcpRoute(
       res.setHeader("Cache-Control", "no-store");
       res.statusCode = response.status;
       if (!response.body) return res.end();
-      await pipeline(Readable.fromWeb(response.body), res, {
+      const reader = response.body.getReader();
+      const stream = Readable.from(
+        (async function* () {
+          try {
+            for (;;) {
+              const next = await reader.read();
+              if (next.done) return;
+              yield next.value;
+            }
+          } finally {
+            await reader.cancel().catch(() => undefined);
+            reader.releaseLock();
+          }
+        })(),
+      );
+      await pipeline(stream, res, {
         signal: abort.signal,
       });
     } catch {
