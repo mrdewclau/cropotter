@@ -1,5 +1,15 @@
 # Pick up CropOtter here
 
+## Photos to PDF
+
+More → Photos to PDF arranges local photos into one upright, ordered PDF.
+See [supported formats and verification](docs/photos-to-pdf.md).
+
+## Video to Audio
+
+More → Video to Audio extracts the primary soundtrack without uploads or
+re-encoding. See [supported formats and browser checks](docs/video-to-audio.md).
+
 ## Agent setup copy feedback
 
 The one-click agent setup page adds a 240 ms press and orange pulse when its

@@ -559,7 +559,7 @@ test("opening a new link aborts the old share buffer", async ({ page }) => {
   await expect(page.getByLabel("Video link")).toBeFocused();
 });
 
-test("More opens both tools without shifting or scrolling the workspace", async ({
+test("More opens the tools without shifting or scrolling the workspace", async ({
   page,
 }) => {
   await page.route("**/api/video-status", (route) =>
@@ -584,6 +584,12 @@ test("More opens both tools without shifting or scrolling the workspace", async 
     ).toBeFocused();
     await expect(
       page.getByRole("link", { name: "Fit to Size" }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole("link", { name: "Photos to PDF" }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole("link", { name: "Video to Audio" }),
     ).toBeInViewport({ ratio: 1 });
     expect(await workspace.boundingBox()).toEqual(initial);
     expect(
