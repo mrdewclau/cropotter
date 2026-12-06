@@ -3,7 +3,7 @@
 Local 4 × 6 inch shipping-label processing using the same engine as cropotter.com. Node.js 24+ and a supported `@napi-rs/canvas` native platform are required. Install dependencies from public npm; no API key, owner account, remote converter or recurring subscription is used. Processing stays local. Installation needs internet access for npm dependencies.
 
 ```sh
-npm install --prefix ./cropotter-runtime ./cropotter-local-0.1.2.tgz
+npm install --prefix ./cropotter-runtime ./cropotter-local-0.1.3.tgz
 ./cropotter-runtime/node_modules/.bin/cropotter analyze --input /absolute/source.pdf
 ./cropotter-runtime/node_modules/.bin/cropotter convert --input /absolute/source.pdf --out /absolute/new-output --formats pdf,png,zip --name 'My labels' --dpi 203
 ```
@@ -54,3 +54,13 @@ Add `--workspace /absolute/private/folder` to restrict both input and output pat
 The process may read the local PDF you explicitly name and write files to the output directory you explicitly choose. Use your host's local filesystem permissions/approval controls. Only generated artifacts get `cropotter://artifacts/...` resource URIs; arbitrary local files and previous server instances' resources cannot be read. Resource contents are retained immutable in memory even if the local file changes. Total retained artifacts are bounded to 128 MiB per server; start a fresh process when reached. Individual resource reads are bounded to 6 MiB; larger files remain available at returned local paths. Resources disappear when the process exits. Local paths/resources do not guarantee an attachment button in every host: the agent must attach actual files using its host's supported interface. Hosted sandboxes and native application configuration require separate acceptance.
 
 Build from source with `npm run build --workspace packages/local` from the repository root; the tarball includes bundled engine JavaScript and public npm dependencies, and does not depend on unpublished workspace packages or TypeScript execution.
+
+### Fit to Size via stdio
+
+Version 0.1.3+ adds `cropotter_fit_to_size` for still JPG, PNG and WebP
+files up to 25 MB. Start stdio with `--workspace /absolute/folder` or run in a
+dedicated working directory. Pass `{input, output, format?, maxBytes?}` using
+local paths inside that directory. The output must not already exist. The
+result is a local file path; your client handles attaching it. Nothing is
+uploaded. HEIC stays in the browser tool. For hosted video use
+[CropOtter's Streamable HTTP setup](https://cropotter.com/agents/guide.md).

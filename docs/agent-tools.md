@@ -1,14 +1,29 @@
 # CropOtter for agents
 
-CropOtter offers browser tools, a local command-line/MCP package and an executable Agent Skill. All use the shared CropOtter engine. No CropOtter account, owner API key, remote conversion worker or new subscription is required. Your chosen agent/model service and existing hosting/data charges are separate; this is not an unlimited-bandwidth promise.
+CropOtter offers browser tools, a local command-line/MCP package and an executable Agent Skill. Labels use the shared CropOtter engine. Public video links can also be sent to the hosted downloader through MCP. No CropOtter account, owner API key, new subscription is required. Your chosen agent/model service and existing hosting/data charges are separate; this is not an unlimited-bandwidth promise.
 
 | Route | Runs where | Requirements | Download delivery |
 |---|---|---|---|
+| Hosted video MCP | CropOtter’s existing video service | Streamable HTTP MCP client | Temporary direct MP4 URL; the client can fetch and attach the file |
 | Browser WebMCP | The open CropOtter tab | A browser/agent exposing `document.modelContext.registerTool` | Page-local blob links and browser downloads |
 | Local CLI / stdio MCP | Your computer or permitted agent sandbox | Node.js 24+, npm, local files, supported native canvas binaries | Local output files and instance-scoped MCP resources |
 | Agent Skill | A host that can execute local Node scripts | Same local runtime, complete skill ZIP | The host must attach the generated files |
 
 Download the current versioned package and skill ZIP from [the agent downloads](https://cropotter.com/agents/). [manifest.json](https://cropotter.com/agents/manifest.json) records versions, artifact sizes and SHA-256 checksums. Verify the tarball/ZIP against that manifest before installing. The distribution is served by the existing CropOtter website; source remains on [GitHub](https://github.com/mrdewclau/cropotter).
+
+## Download public videos from an agent
+
+Add **https://cropotter.com/mcp** as a Streamable HTTP MCP server (no CropOtter account or API key).
+
+```sh
+codex mcp add cropotter-video --url https://cropotter.com/mcp
+# Or in Claude Code:
+claude mcp add --transport http cropotter-video https://cropotter.com/mcp
+```
+
+Then paste a supported public clip URL into the agent and ask: “Download this with CropOtter and send me the MP4.” The agent starts one job with `cropotter_video_download`, polls `cropotter_video_status` using the same ticket at the suggested interval, and immediately fetches the MP4. If the client cannot attach files, it can return the direct download URL and its expiration instead. It does not return up to 100 MB as base64 in chat. The ready link normally lasts about two minutes and anyone with that link can fetch the file until it expires; share it only with the intended recipient.
+
+The MCP endpoint uses the same providers, eligibility restrictions, temporary storage, and rate limits as Video Downloader. Files are capped at 100 MB and clips at ten minutes. Public links only, no logins, cookies or private content. Some platforms may reject links on the server even if the page opens in a signed-in browser. Use media you have permission to save. The video tools do not handle image uploads.
 
 ## Install the local package
 
@@ -29,7 +44,7 @@ The local package rejects symlink files and symlink path components. Resolve the
 
 ## Connect a local MCP client
 
-Install first, then substitute real absolute Node and package paths. Use a local stdio server, with no hosted endpoint or credential. Client trust/approval settings still apply; these examples do not grant blanket filesystem permission. The server reads explicitly supplied local PDFs and writes requested output paths. Output resources are limited to artifacts created by that server instance, rather than arbitrary file reads.
+Install first, then substitute real absolute Node and package paths. Use a local stdio server for private PDFs and Fit to Size images; no hosted endpoint or credential is involved. Client trust/approval settings still apply; these examples do not grant blanket filesystem permission. The server reads explicitly supplied local PDFs or images and writes requested output paths. Output resources are limited to artifacts created by that server instance, rather than arbitrary file reads.
 
 Codex supports this entry in its MCP configuration:
 
@@ -61,6 +76,16 @@ For Claude Desktop, merge the following server entry into its local MCP configur
 ```
 
 See [Claude Code's local stdio guidance](https://code.claude.com/docs/en/mcp) and [Gemini CLI's MCP configuration](https://geminicli.com/docs/tools/mcp-server/). Restart or reconnect the client after configuration. Hosted chats that cannot launch a local process cannot use this stdio server directly. These are configuration examples; actual client-specific discovery, approvals, attachments and hosted-sandbox support require testing in that client.
+
+### Fit to Size (local MCP 0.1.3+)
+
+Use `cropotter_fit_to_size` over the local stdio connection. Example tool arguments:
+
+```json
+{ "input": "photo.png", "output": "photo-small.webp", "format": "webp", "maxBytes": 500000 }
+```
+
+The paths are inside the installed server’s `--workspace` folder (or its working directory when no workspace is supplied). Use a new output filename and an existing parent directory. Set `format` to `jpeg`, `png` or `webp`; `maxBytes` is optional for conversion. Still JPG, PNG and WebP only, at most 25 MB and 24 megapixels. HEIC remains available in the compatible browser workflow only. The source is untouched and nothing is uploaded. The agent gets a local output path and can attach it if its host supports file attachments. This tool is in the updated **local package**, not the existing macOS one-click extension.
 
 ## Install the Agent Skill
 

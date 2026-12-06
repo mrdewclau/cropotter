@@ -25,7 +25,7 @@ test("submission ZIP has complete listing, publication choices and actual PNG br
   assert.equal(checked.publisher, "James Boyd");
   assert.deepEqual(checked.countries, []);
   assert.equal(checked.commerce, false);
-  assert.equal(checked.enginePackageVersion, "0.1.2");
+  assert.equal(checked.enginePackageVersion, "0.1.3");
   assert.equal(checked.icons.logo.width, 512);
   assert.equal(checked.icons.logo.height, 512);
   assert.equal(checked.listingURLs.length, 4);

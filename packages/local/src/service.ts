@@ -11,7 +11,7 @@ import type {
   Selection,
   ValidationReport,
 } from "../../engine/src/types.js";
-export const VERSION = "0.1.2";
+export const VERSION = "0.1.3";
 const INPUT_LIMIT = 25 * 1024 * 1024,
   OUTPUT_LIMIT = 64 * 1024 * 1024,
   RESOURCE_LIMIT = 128 * 1024 * 1024;

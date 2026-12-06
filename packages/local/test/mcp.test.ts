@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
+import { createCanvas } from "@napi-rs/canvas";
 
 it.each(["legacy", "auto"] as const)(
   "real SDK %s stdio client converts synthetic PDF and reads only generated instance resources",
@@ -18,7 +19,11 @@ it.each(["legacy", "auto"] as const)(
       ),
       transport = new StdioClientTransport({
         command: process.execPath,
-        args: [fileURLToPath(new URL("../dist/mcp.mjs", import.meta.url))],
+        args: [
+          fileURLToPath(new URL("../dist/mcp.mjs", import.meta.url)),
+          "--workspace",
+          dir,
+        ],
         stderr: "pipe",
       });
     let stderr = "";
@@ -32,6 +37,7 @@ it.each(["legacy", "auto"] as const)(
       expect(tools.map((t) => t.name)).toEqual([
         "cropotter_analyze",
         "cropotter_convert",
+        "cropotter_fit_to_size",
       ]);
       expect(tools[0].annotations).toMatchObject({
         readOnlyHint: true,
@@ -45,15 +51,51 @@ it.each(["legacy", "auto"] as const)(
         openWorldHint: false,
       });
       expect(tools.every((t) => Boolean(t.title))).toBe(true);
+      const photo = createCanvas(40, 40);
+      photo.getContext("2d").fillRect(0, 0, 40, 40);
+      await writeFile(join(dir, "source.png"), await photo.encode("png"));
+      const fit = await client.callTool({
+        name: "cropotter_fit_to_size",
+        arguments: {
+          input: "source.png",
+          output: "result.webp",
+          format: "webp",
+        },
+      });
+      expect(fit.isError, JSON.stringify(fit)).not.toBe(true);
+      expect(fit.structuredContent).toMatchObject({
+        status: "complete",
+        mimeType: "image/webp",
+      });
+      expect(
+        (await readFile(join(dir, "result.webp"))).toString("ascii", 8, 12),
+      ).toBe("WEBP");
+
+      const alreadyFits = await client.callTool({
+        name: "cropotter_fit_to_size",
+        arguments: {
+          input: "source.png",
+          output: "unchanged.png",
+          maxBytes: 1000,
+        },
+      });
+      expect(alreadyFits.structuredContent).toMatchObject({
+        sourcePreserved: true,
+      });
+      expect(await readFile(join(dir, "unchanged.png"))).toEqual(
+        await readFile(join(dir, "source.png")),
+      );
+      const input = join(dir, "test-label.pdf");
+      await writeFile(
+        input,
+        await readFile(
+          new URL("../../../apps/web/public/sample-label.pdf", import.meta.url),
+        ),
+      );
       const analysis = await client.callTool({
         name: "cropotter_analyze",
         arguments: {
-          input: fileURLToPath(
-            new URL(
-              "../../../apps/web/public/sample-label.pdf",
-              import.meta.url,
-            ),
-          ),
+          input,
         },
       });
       expect(analysis.isError).not.toBe(true);
@@ -64,12 +106,7 @@ it.each(["legacy", "auto"] as const)(
       const result = await client.callTool({
         name: "cropotter_convert",
         arguments: {
-          input: fileURLToPath(
-            new URL(
-              "../../../apps/web/public/sample-label.pdf",
-              import.meta.url,
-            ),
-          ),
+          input,
           out: join(dir, "output"),
           formats: ["pdf", "png", "zip"],
           name: "agent",

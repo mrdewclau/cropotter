@@ -880,7 +880,67 @@ export function createVideoRoute(
       expire(id, job);
     }
   }
-  return async (req: IncomingMessage, res: ServerResponse) => {
+  const clientIp = (req: IncomingMessage) => {
+    const hint = req.headers["x-cropotter-client-ip"];
+    return trustProxy && typeof hint === "string" && isIP(hint)
+      ? hint
+      : (req.socket.remoteAddress ?? "");
+  };
+  async function reserve(ip: string) {
+    const now = Date.now();
+    for (const [key, until] of clients) if (until <= now) clients.delete(key);
+    const stored = [...jobs.entries()].filter(([, j]) => j.state === "ready");
+    const reclaim =
+      stored.length >= 2
+        ? stored.find(
+            ([, j]) =>
+              j.completed &&
+              !j.transfer &&
+              !j.previewing &&
+              j.previewAttempts === 0,
+          )
+        : undefined;
+    if (
+      active ||
+      now < nextGlobal ||
+      clients.has(ip) ||
+      clients.size >= 4096 ||
+      (stored.length >= 2 && !reclaim) ||
+      jobs.size >= 32
+    )
+      throw new LinkError(
+        429,
+        "VIDEO_BUSY",
+        "Video downloader is busy. Wait a moment and try again.",
+      );
+    active = true;
+    nextGlobal = now + 2000;
+    clients.set(ip, now + 12000);
+    if (reclaim) {
+      const [id, job] = reclaim;
+      jobs.delete(id);
+      clearTimeout(job.timer);
+      await clean(job.dir);
+    }
+  }
+  async function startJob(url: URL, ip: string) {
+    const id = randomBytes(24).toString("hex");
+    await reserve(ip);
+    const job: Job = {
+      controller: new AbortController(),
+      state: "preparing",
+      expires: 0,
+      transfer: false,
+      attempts: 0,
+      phase: "checking",
+      previewing: 0,
+      previewAttempts: 0,
+    };
+    jobs.set(id, job);
+    void prepare(id, job, url);
+    return { id };
+  }
+  const route = async (req: IncomingMessage, res: ServerResponse) => {
     const path = (req.url ?? "").split("?")[0];
     if (!enabled)
       return reply(
@@ -888,18 +948,26 @@ export function createVideoRoute(
         503,
         "Video downloads aren’t available on this server.",
       );
+    const ticket =
+      /^\/api\/video-jobs\/([a-f0-9]{48})(?:\/(file|preview|lease))?$/.exec(
+        path,
+      );
+    // MCP hands out an expiring bearer download URL. Permit clicking that
+    // attachment cross-site, not cross-origin fetches, iframe loads, or jobs.
+    const attachmentNavigation =
+      req.method === "GET" &&
+      ticket?.[2] === "file" &&
+      !req.headers.origin &&
+      req.headers["sec-fetch-mode"] === "navigate" &&
+      req.headers["sec-fetch-dest"] === "document";
     if (
       (req.headers.origin &&
         !["https://", "http://"].some(
           (s) => req.headers.origin === s + req.headers.host,
         )) ||
-      req.headers["sec-fetch-site"] === "cross-site"
+      (req.headers["sec-fetch-site"] === "cross-site" && !attachmentNavigation)
     )
       return reply(res, 403, "Request not allowed.");
-    const ticket =
-      /^\/api\/video-jobs\/([a-f0-9]{48})(?:\/(file|preview|lease))?$/.exec(
-        path,
-      );
     if (ticket) {
       const [, id, mode] = ticket;
       const job = jobs.get(id);
@@ -1029,67 +1097,14 @@ export function createVideoRoute(
         /* validation below */
       }
       const url = canonicalVideo(typeof value === "string" ? value : "");
-      const now = Date.now();
-      const hint = req.headers["x-cropotter-client-ip"];
-      const ip =
-        trustProxy && typeof hint === "string" && isIP(hint)
-          ? hint
-          : (req.socket.remoteAddress ?? "");
-      for (const [key, until] of clients) if (until <= now) clients.delete(key);
-      const stored = [...jobs.entries()].filter(([, j]) => j.state === "ready");
-      const reclaim =
-        stored.length >= 2
-          ? stored.find(
-              ([, j]) =>
-                j.completed &&
-                !j.transfer &&
-                !j.previewing &&
-                j.previewAttempts === 0,
-            )
-          : undefined;
-      if (
-        active ||
-        now < nextGlobal ||
-        clients.has(ip) ||
-        clients.size >= 4096 ||
-        (stored.length >= 2 && !reclaim) ||
-        jobs.size >= 32
-      ) {
-        res.setHeader("Retry-After", "12");
-        return reply(
-          res,
-          429,
-          "Video downloader is busy. Wait a moment and try again.",
-        );
-      }
-      active = ownsSlot = true;
-      nextGlobal = now + 2000;
-      clients.set(ip, now + 12000);
-      if (reclaim) {
-        const [id, j] = reclaim;
-        jobs.delete(id);
-        clearTimeout(j.timer);
-        await clean(j.dir);
-      }
       if (path === "/api/video-jobs") {
-        const id = randomBytes(24).toString("hex");
-        const job: Job = {
-          controller: new AbortController(),
-          state: "preparing",
-          expires: 0,
-          transfer: false,
-          attempts: 0,
-          phase: "checking",
-          previewing: 0,
-          previewAttempts: 0,
-        };
-        jobs.set(id, job);
-        ownsSlot = false;
+        const result = await startJob(url, clientIp(req));
         res.off("close", cancel);
-        json(res, 202, { id });
-        void prepare(id, job, url);
+        json(res, 202, result);
         return;
       }
+      await reserve(clientIp(req));
+      ownsSlot = true;
       timeout = setTimeout(cancel, 30_000);
       dir = await workdir();
       await run(
@@ -1107,8 +1122,10 @@ export function createVideoRoute(
         controller.signal,
       );
     } catch (e) {
-      if (e instanceof LinkError) reply(res, e.status, e.message);
-      else if (controller.signal.aborted)
+      if (e instanceof LinkError) {
+        if (e.code === "VIDEO_BUSY") res.setHeader("Retry-After", "12");
+        reply(res, e.status, e.message);
+      } else if (controller.signal.aborted)
         reply(
           res,
           504,
@@ -1122,4 +1139,31 @@ export function createVideoRoute(
       if (ownsSlot) active = false;
     }
   };
+  return Object.assign(route, {
+    start: (value: string, req: IncomingMessage) =>
+      startJob(canonicalVideo(value), clientIp(req)),
+    status: (id: string) => {
+      const job = jobs.get(id);
+      if (
+        !job ||
+        job.releaseRequested ||
+        (job.state !== "preparing" && job.expires <= Date.now())
+      )
+        return { status: "expired" as const };
+      return {
+        status: job.state,
+        phase: job.phase,
+        ...(job.encodedPercent === undefined
+          ? {}
+          : { progressPercent: job.encodedPercent }),
+        ...(job.message ? { message: job.message } : {}),
+        ...(job.state === "ready" && job.ready
+          ? {
+              bytes: job.ready.size,
+              expiresAt: new Date(job.expires).toISOString(),
+            }
+          : {}),
+      };
+    },
+  });
 }

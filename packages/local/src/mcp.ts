@@ -3,6 +3,7 @@ import { McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
 import { parseArgs } from "node:util";
+import { fitImageSchema, fitLocalImage, FitImageError } from "./fit-image.js";
 import { LocalService, convertSchema, safeError, VERSION } from "./service.js";
 console.log = console.warn = console.info = () => {};
 if (Number(process.versions.node.split(".")[0]) < 24) {
@@ -40,7 +41,10 @@ const handle = serveStdio(
               type: "text" as const,
               text: JSON.stringify({
                 status: "error",
-                error: safeError(error),
+                error:
+                  error instanceof FitImageError
+                    ? { message: error.message }
+                    : safeError(error),
               }),
             },
           ],
@@ -80,6 +84,25 @@ const handle = serveStdio(
       },
       async (args, extra) =>
         tool(() => service.convert(args, extra.mcpReq.signal)),
+    );
+    server.registerTool(
+      "cropotter_fit_to_size",
+      {
+        title: "Compress or convert a local image",
+        description:
+          "Fit a still JPG, PNG, or WebP under an optional byte limit and/or convert to another format. Reads an explicit file in the configured workspace (or working directory), writes to an explicit new file, and does not upload anything. Use format jpeg with a .jpg output path. Same-format inputs already under the limit are copied unchanged. Return the output file to the user using your host's attachment tools.",
+        inputSchema: fitImageSchema,
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: false,
+          openWorldHint: false,
+        },
+      },
+      async (args, extra) =>
+        tool(() =>
+          fitLocalImage(args, { workspace, signal: extra.mcpReq.signal }),
+        ),
     );
     server.registerResource(
       "cropotter-artifact",

@@ -74,7 +74,7 @@ test("agent downloads keep the installer and review status visible without scrol
       })),
     ).toEqual({ clippedX: false, clippedY: false });
     for (const name of [
-      "Open formatter",
+      "Connect video tools",
       "Download MCP package",
       "Download Agent Skill",
     ])
