@@ -1,5 +1,7 @@
 # Pick up CropOtter here
 
+Paste a copied image into Fit to Size, or send a prepared Video Downloader clip straight to Audio. See [behavior and browser coverage](docs/fit-paste-and-audio-handoff.md).
+
 ## Photos to PDF
 
 More → Photos to PDF arranges local photos into one upright, ordered PDF.

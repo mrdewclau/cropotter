@@ -493,3 +493,74 @@ test("HEIC opens upright and fits to JPG locally where native decoding exists", 
   }
   expect(outgoing).toEqual([]);
 });
+
+test("a pasted screenshot opens in Fit without uploading or scrolling", async ({
+  page,
+}) => {
+  await page.goto("/fit/");
+  const button = page.getByRole("button", { name: "Paste photo" });
+  await expect(button).toBeInViewport({ ratio: 1 });
+  await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 60;
+    canvas.height = 40;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "orange";
+    ctx.fillRect(0, 0, 60, 40);
+    const data = await new Promise<Blob>((resolve) =>
+      canvas.toBlob((blob) => resolve(blob!)),
+    );
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([data], "image.png", { type: "image/png" }));
+    const event = new ClipboardEvent("paste", {
+      bubbles: true,
+      cancelable: true,
+    });
+    // Firefox intentionally omits clipboard data from its synthetic constructor.
+    Object.defineProperty(event, "clipboardData", { value: transfer });
+    document.body.dispatchEvent(event);
+  });
+  await expect(page.getByAltText("Selected photo preview")).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(page.getByText("pasted-photo.png")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Make it fit" }),
+  ).toBeInViewport({ ratio: 1 });
+  expect(
+    await page.evaluate(() => document.scrollingElement!.scrollHeight),
+  ).toBeLessThanOrEqual(await page.evaluate(() => innerHeight));
+});
+
+test("Paste photo button accepts an image and keeps the preview if clipboard access is blocked", async ({
+  page,
+}) => {
+  await page.goto("/fit/");
+  await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 30;
+    let calls = 0;
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        read: async () => {
+          if (calls++) throw new DOMException("Denied", "NotAllowedError");
+          return [
+            {
+              types: ["image/png"],
+              getType: () => new Promise((resolve) => canvas.toBlob(resolve)),
+            },
+          ];
+        },
+      },
+    });
+  });
+  const paste = page.getByRole("button", { name: "Paste photo" });
+  await paste.click();
+  await expect(page.getByAltText("Selected photo preview")).toBeVisible();
+  await paste.click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Clipboard access wasn’t available",
+  );
+  await expect(page.getByAltText("Selected photo preview")).toBeVisible();
+});

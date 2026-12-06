@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon.js";
 import "./audio-tool.css";
+import { prepareVideoShare } from "./VideoShare.js";
 
 type Result = { file: File; url: string };
 type Reply =
@@ -15,8 +16,12 @@ const size = (bytes: number) =>
       ? `${(bytes / 1000).toFixed(1)} KB`
       : `${(bytes / 1e6).toFixed(1)} MB`;
 
-export default function AudioTool() {
+export default function AudioTool({
+  preparedVideo,
+  onBack,
+}: { preparedVideo?: string; onBack?: () => void } = {}) {
   const active = useRef<Worker | null>(null);
+  const loading = useRef<AbortController | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
@@ -28,6 +33,8 @@ export default function AudioTool() {
   const [drag, setDrag] = useState(false);
 
   function cleanup() {
+    loading.current?.abort();
+    loading.current = null;
     active.current?.terminate();
     active.current = null;
     if (timer.current) clearTimeout(timer.current);
@@ -104,6 +111,34 @@ export default function AudioTool() {
     }
   }
 
+  useEffect(() => {
+    if (
+      !preparedVideo ||
+      !/^\/api\/video-jobs\/[a-f0-9]{48}$/.test(preparedVideo)
+    )
+      return;
+    const controller = new AbortController();
+    loading.current = controller;
+    setBusy(true);
+    setFilename("cropotter-video.mp4");
+    void prepareVideoShare(
+      preparedVideo + "/preview",
+      AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]),
+      MAX_BYTES,
+    )
+      .then((file) => {
+        if (!controller.signal.aborted) extract(file);
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setBusy(false);
+        setError(
+          "Couldn’t open that video. Go back to reopen it, or choose a saved copy.",
+        );
+      });
+    return () => controller.abort();
+  }, [preparedVideo]);
+
   const canShare = !!result && !!navigator.canShare?.({ files: [result.file] });
   return (
     <div className="site-shell audio-shell">
@@ -119,9 +154,19 @@ export default function AudioTool() {
         </a>
         <span className="header-purpose">YOUR AUDIO. READY TO GO.</span>
         <nav aria-label="Main navigation">
-          <a href="/" className="text-button tool-nav-accent">
-            <Icon name="left" size={15} /> Labels
-          </a>
+          {onBack ? (
+            <button
+              type="button"
+              className="text-button tool-nav-accent"
+              onClick={onBack}
+            >
+              <Icon name="left" size={15} /> Back to video
+            </button>
+          ) : (
+            <a href="/" className="text-button tool-nav-accent">
+              <Icon name="left" size={15} /> Labels
+            </a>
+          )}
         </nav>
       </header>
       <main className="app-workspace audio-workspace">
