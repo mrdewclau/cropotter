@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon.js";
 import {
   checkByteLimit,
@@ -25,6 +25,13 @@ type Output = Preview & {
   format: ImageFormat;
   unchanged?: boolean;
   shareFile: File;
+};
+const clipboardImageTypes: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/heic": "heic",
+  "image/heif": "heif",
 };
 const sizeLabel = (bytes: number) => `${bytes.toLocaleString("en-US")} bytes`;
 
@@ -112,6 +119,7 @@ export function ImageFitTool() {
   const sharing = useRef(false);
   const shareButton = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const selectionVersion = useRef(0);
   const download = useRef<HTMLAnchorElement>(null);
   const resultTitle = useRef<HTMLHeadingElement>(null);
   const showingResult = busy || !!output;
@@ -152,7 +160,10 @@ export function ImageFitTool() {
 
   useEffect(() => {
     document.title = "Fit to Size | CropOtter";
-    return () => work.current?.abort();
+    return () => {
+      selectionVersion.current++;
+      work.current?.abort();
+    };
   }, []);
   useEffect(() => {
     if (!file) return;
@@ -216,14 +227,14 @@ export function ImageFitTool() {
     [output],
   );
 
-  function resetResult() {
+  const resetResult = useCallback(() => {
     work.current?.abort();
     work.current = null;
     setBusy(false);
     setOutput(undefined);
     setError("");
     setShareNotice("");
-  }
+  }, []);
 
   async function shareOutput() {
     if (!output || !canShare || sharing.current) return;
@@ -241,21 +252,94 @@ export function ImageFitTool() {
     }
   }
 
-  function select(next?: File) {
-    resetResult();
-    setLoaded(undefined);
-    setFile(undefined);
-    if (!next) return;
-    if (next.size === 0 || next.size > MAX_IMAGE_BYTES) {
-      setError("Choose a photo between 1 byte and 25 MB.");
+  const select = useCallback(
+    (next?: File) => {
+      selectionVersion.current++;
+      resetResult();
+      setLoaded(undefined);
+      setFile(undefined);
+      if (!next) return;
+      if (next.size === 0 || next.size > MAX_IMAGE_BYTES) {
+        setError("Choose a photo between 1 byte and 25 MB.");
+        if (input.current) input.current.value = "";
+        return;
+      }
+      setFile(next);
+    },
+    [resetResult],
+  );
+
+  const selectPasted = useCallback(
+    (blob: Blob, type: string) => {
       if (input.current) input.current.value = "";
-      return;
+      select(
+        new File([blob], `pasted-photo.${clipboardImageTypes[type]}`, { type }),
+      );
+    },
+    [select],
+  );
+
+  useEffect(() => {
+    if (showingResult) return;
+    function handlePaste(event: ClipboardEvent) {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest(
+          "textarea, input:not([type=file]), [contenteditable]:not([contenteditable=false])",
+        )
+      )
+        return;
+      const data = event.clipboardData;
+      const photo =
+        Array.from(data?.files ?? []).find((entry) =>
+          Object.hasOwn(clipboardImageTypes, entry.type),
+        ) ??
+        Array.from(data?.items ?? [])
+          .find(
+            (entry) =>
+              entry.kind === "file" &&
+              Object.hasOwn(clipboardImageTypes, entry.type),
+          )
+          ?.getAsFile();
+      if (!photo) return;
+      event.preventDefault();
+      selectPasted(photo, photo.type);
     }
-    setFile(next);
+    document.addEventListener("paste", handlePaste);
+    return () => document.removeEventListener("paste", handlePaste);
+  }, [selectPasted, showingResult]);
+
+  async function pastePhoto() {
+    const request = ++selectionVersion.current;
+    try {
+      const read = navigator.clipboard?.read;
+      if (!read) throw new Error("Clipboard unavailable");
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const type = item.types.find((entry) =>
+          Object.hasOwn(clipboardImageTypes, entry),
+        );
+        if (!type) continue;
+        const blob = await item.getType(type);
+        if (request === selectionVersion.current) selectPasted(blob, type);
+        return;
+      }
+      if (request === selectionVersion.current)
+        setError(
+          "Copy a JPG, PNG, WebP or HEIC image first, then paste it here.",
+        );
+    } catch {
+      if (request === selectionVersion.current)
+        setError(
+          "Clipboard access wasn’t available. Try your browser’s Paste command, or choose the photo.",
+        );
+    }
   }
 
   async function convert() {
     if (!file || !before || work.current) return;
+    selectionVersion.current++;
     setOutput(undefined);
     setError("");
     let target: number | undefined;
@@ -491,9 +575,18 @@ export function ImageFitTool() {
                     <p className="fit-kicker">CROPOTTER / PHOTO TOOLS</p>
                     <h1 id="image-fit-title">Fit to Size.</h1>
                   </div>
-                  <p className="image-fit-tagline">
-                    Shrink a file or switch its format.
-                  </p>
+                  <div className="fit-source-actions">
+                    <p className="image-fit-tagline">
+                      Shrink a file or switch its format.
+                    </p>
+                    <button
+                      className="fit-paste-button"
+                      type="button"
+                      onClick={() => void pastePhoto()}
+                    >
+                      Paste photo
+                    </button>
+                  </div>
                 </div>
                 <form
                   className="fit-setup"

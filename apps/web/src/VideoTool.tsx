@@ -1,5 +1,12 @@
 import { VideoShare } from "./VideoShare";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { Icon } from "./Icon.js";
 import {
   retryDelaySeconds,
@@ -214,7 +221,10 @@ function VideoProgress({
   );
 }
 
+const AudioTool = lazy(() => import("./AudioTool.js"));
+
 export function VideoTool() {
+  const [audioJob, setAudioJob] = useState<string>();
   const [result, setResult] = useState<Result>({ kind: "idle" });
   const request = useRef<AbortController | null>(null);
   const activeJob = useRef<string | null>(null);
@@ -484,6 +494,16 @@ export function VideoTool() {
     }
   }
 
+  if (audioJob)
+    return (
+      <Suspense fallback={<p role="status">Opening Audio…</p>}>
+        <AudioTool
+          preparedVideo={audioJob}
+          onBack={() => setAudioJob(undefined)}
+        />
+      </Suspense>
+    );
+
   return (
     <>
       <a className="skip-link" href="#video-tool">
@@ -663,6 +683,13 @@ export function VideoTool() {
                             key={result.job}
                             url={result.job + "/preview"}
                           />
+                          <button
+                            className="button secondary"
+                            type="button"
+                            onClick={() => setAudioJob(result.job)}
+                          >
+                            Extract audio
+                          </button>
                           <a
                             className="button secondary"
                             href={result.href}

@@ -667,3 +667,41 @@ test("X links fit the Video Downloader screen without scrolling", async ({
     expect(Math.max(...scroll)).toBeLessThanOrEqual(1);
   }
 });
+
+test("sends the current video straight to Audio and can return without preparing again", async ({
+  page,
+}) => {
+  const id = "f".repeat(48);
+  const job = "**/api/video-jobs/" + id;
+  let posted = 0;
+  await page.route("**/api/video-jobs", (route) => {
+    posted++;
+    return route.fulfill({ status: 202, json: { id } });
+  });
+  await page.route(job, (route) => route.fulfill({ json: { state: "ready" } }));
+  await page.route(job + "/preview", (route) =>
+    route.fulfill({
+      path: "apps/web/test/fixtures/audio-tone.mp4",
+      contentType: "video/mp4",
+    }),
+  );
+  await page.goto("/video/");
+  await page.getByLabel("Video link").fill("https://youtu.be/BaW_jenozKc");
+  await page.getByRole("button", { name: "Open video" }).click();
+  const extract = page.getByRole("button", { name: "Extract audio" });
+  await expect(extract).toBeInViewport({ ratio: 1 });
+  await extract.click();
+  await expect(
+    page.getByRole("heading", { name: "Audio ready." }),
+  ).toBeVisible();
+  const back = page.getByRole("button", { name: "Back to video" });
+  const download = page.getByRole("link", { name: "Download audio" });
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await expect(download).toBeInViewport({ ratio: 1 });
+  expect(await download.getAttribute("download")).toBe(
+    "cropotter-video-audio.m4a",
+  );
+  await back.click();
+  await expect(extract).toBeInViewport({ ratio: 1 });
+  expect(posted).toBe(1);
+});
