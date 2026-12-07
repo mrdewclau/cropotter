@@ -322,6 +322,26 @@ async function proxy(max: number, onlyX = false) {
   };
 }
 
+export function extractorFailure(hostname: string, stderr: string): LinkError {
+  if (
+    hostname === "www.youtube.com" &&
+    /^ERROR: \[youtube\] [\w-]{11}: Sign in to confirm you(?:['’]re| are) not a bot\b/im.test(
+      stderr,
+    )
+  ) {
+    return new LinkError(
+      422,
+      "YOUTUBE_AUTOMATED_ACCESS_BLOCKED",
+      "YouTube is asking CropOtter’s server to sign in. This isn’t a file size issue. You can still open the original link on YouTube.",
+    );
+  }
+  return new LinkError(
+    422,
+    "VIDEO_UNAVAILABLE",
+    "Couldn't download this video. It may be unavailable, restricted, or over the size limit.",
+  );
+}
+
 async function extract(
   url: URL,
   dir: string,
@@ -420,10 +440,20 @@ async function extract(
             PYTHONDONTWRITEBYTECODE: "1",
             NODE_OPTIONS: "--max-old-space-size=128",
           },
-          stdio: ["ignore", "pipe", "ignore"],
+          stdio: [
+            "ignore",
+            "pipe",
+            video.hostname === "www.youtube.com" ? "pipe" : "ignore",
+          ],
           detached: true,
         },
       );
+      // Keep just a bounded tail for a known message. Never log or return raw diagnostics.
+      let diagnosticTail = "";
+      child.stderr?.setEncoding("utf8");
+      child.stderr?.on("data", (chunk: string) => {
+        diagnosticTail = (diagnosticTail + chunk).slice(-8192);
+      });
       let progressTail = "";
       child.stdout?.on("data", (chunk: Buffer) => {
         const combined = progressTail + chunk.toString("utf8");
@@ -459,14 +489,7 @@ async function extract(
         clearInterval(interval);
         signal.removeEventListener("abort", kill);
         if (code === 0 && !signal.aborted) resolve();
-        else
-          reject(
-            new LinkError(
-              422,
-              "VIDEO_UNAVAILABLE",
-              "Couldn't download this video. It may be unavailable, restricted, or over the size limit.",
-            ),
-          );
+        else reject(extractorFailure(video.hostname, diagnosticTail));
       });
     });
   } finally {

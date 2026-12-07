@@ -2,8 +2,32 @@ import { describe, expect, it } from "vitest";
 import {
   allowedVideoHost,
   canonicalVideo,
+  extractorFailure,
   resolveSharedVideo,
 } from "../server/video.js";
+describe("video provider failures", () => {
+  it.each(["you're", "you’re", "you are"])(
+    "recognizes the explicit YouTube server sign-in challenge: %s",
+    (spelling) => {
+      const diagnostic = `WARNING: upstream detail
+ERROR: [youtube] BaW_jenozKc: Sign in to confirm ${spelling} not a bot. Internal detail.`;
+      const failure = extractorFailure("www.youtube.com", diagnostic);
+      expect(failure.message).toContain("isn’t a file size issue");
+      expect(failure.message).not.toMatch(/BaW_jenozKc|Internal detail/);
+      expect(extractorFailure("x.com", diagnostic).message).not.toContain(
+        "asking CropOtter’s server to sign in",
+      );
+    },
+  );
+  it("does not mistake other errors for a server sign-in challenge", () => {
+    expect(
+      extractorFailure(
+        "www.youtube.com",
+        "ERROR: [youtube] BaW_jenozKc: Requested format is not available",
+      ).message,
+    ).not.toContain("asking CropOtter’s server to sign in");
+  });
+});
 describe("video URL scope", () => {
   it.each([
     [
@@ -11,7 +35,7 @@ describe("video URL scope", () => {
       "https://www.youtube.com/watch?v=BaW_jenozKc",
     ],
     [
-      "https://www.youtube.com/watch?v=BaW_jenozKc&list=anything",
+      "https://www.youtube.com/watch?v=BaW_jenozKc&list=RDBaW_jenozKc&start_radio=1",
       "https://www.youtube.com/watch?v=BaW_jenozKc",
     ],
     [
