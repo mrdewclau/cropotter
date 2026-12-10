@@ -123,7 +123,13 @@ export function canonicalVideo(value: string): URL {
 
 const SHARE_REDIRECT_CODES = new Set([301, 302, 303, 307, 308]);
 
-function sharePlatform(url: URL): "Facebook" | "Instagram" | undefined {
+const SHARE_TARGET = {
+  Facebook: "www.facebook.com",
+  Instagram: "www.instagram.com",
+  TikTok: "www.tiktok.com",
+} as const;
+
+function sharePlatform(url: URL): keyof typeof SHARE_TARGET | undefined {
   if (
     url.hostname === "fb.watch" ||
     (url.hostname === "www.facebook.com" &&
@@ -135,6 +141,12 @@ function sharePlatform(url: URL): "Facebook" | "Instagram" | undefined {
     url.pathname.startsWith("/share/")
   )
     return "Instagram";
+  if (
+    url.hostname === "vm.tiktok.com" ||
+    url.hostname === "vt.tiktok.com" ||
+    (url.hostname === "www.tiktok.com" && url.pathname.startsWith("/t/"))
+  )
+    return "TikTok";
   return undefined;
 }
 
@@ -181,8 +193,7 @@ export async function resolveSharedVideo(
 ): Promise<URL> {
   const platform = sharePlatform(original);
   if (!platform) return original;
-  const targetHost =
-    platform === "Facebook" ? "www.facebook.com" : "www.instagram.com";
+  const targetHost = SHARE_TARGET[platform];
   const bounded = AbortSignal.any([signal, AbortSignal.timeout(6_000)]);
   let url = original;
   try {
