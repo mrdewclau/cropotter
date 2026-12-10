@@ -359,3 +359,68 @@ it("does not retry a refused share request as GET", async () => {
   ).rejects.toMatchObject({ code: "VIDEO_SHARE_UNAVAILABLE" });
   expect(calls).toEqual(["HEAD"]);
 });
+
+describe("public TikTok share redirects", () => {
+  const signal = new AbortController().signal;
+  const share = canonicalVideo("https://www.tiktok.com/t/Example/");
+  const direct = "https://www.tiktok.com/@example/video/1234567890";
+
+  it.each([
+    share.href,
+    "https://vm.tiktok.com/Example/",
+    "https://vt.tiktok.com/Example/",
+  ])("resolves %s to a direct video before extraction", async (input) => {
+    const calls: string[] = [];
+    const resolved = await resolveSharedVideo(
+      canonicalVideo(input),
+      signal,
+      async (url) => {
+        calls.push(url.href);
+        return { status: 301, location: direct + "?_r=1&_t=discard" };
+      },
+    );
+    expect(calls).toEqual([input]);
+    expect(resolved.href).toBe(direct);
+  });
+
+  it("follows a TikTok short-to-short redirect before returning the direct video", async () => {
+    const calls: string[] = [];
+    const resolved = await resolveSharedVideo(share, signal, async (url) => {
+      calls.push(url.href);
+      return {
+        status: 302,
+        location:
+          url.href === share.href ? "https://vm.tiktok.com/Next/" : direct,
+      };
+    });
+    expect(calls).toEqual([share.href, "https://vm.tiktok.com/Next/"]);
+    expect(resolved.href).toBe(direct);
+  });
+
+  it("rejects non-video destinations without fetching them", async () => {
+    for (const location of [
+      "/login",
+      "https://www.instagram.com/reel/Example/",
+    ]) {
+      const calls: string[] = [];
+      await expect(
+        resolveSharedVideo(share, signal, async (url) => {
+          calls.push(url.href);
+          return { status: 302, location };
+        }),
+      ).rejects.toMatchObject({ code: "VIDEO_SHARE_UNAVAILABLE" });
+      expect(calls).toEqual([share.href]);
+    }
+  });
+
+  it("does not send direct TikTok videos through the redirect resolver", async () => {
+    const result = await resolveSharedVideo(
+      canonicalVideo(direct),
+      signal,
+      async () => {
+        throw new Error("unexpected redirect lookup");
+      },
+    );
+    expect(result.href).toBe(direct);
+  });
+});
