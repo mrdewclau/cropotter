@@ -1,0 +1,2 @@
+# X GIF export
+Keep paste-link, preview, and MP4 sharing in the existing Video Downloader. Recognize the selected X GIF from its media URL, not from silence alone. Show a looping preview and a true GIF download when available. Keep the normal MP4 download as a fallback. Convert the already downloaded file locally rather than adding a new provider or widening the network gateway. Keep existing job lifetime and delivery limits. A bounded conversion failure must not prevent the MP4 from being downloaded.

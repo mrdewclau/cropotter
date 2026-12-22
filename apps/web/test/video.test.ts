@@ -424,3 +424,89 @@ describe("public TikTok share redirects", () => {
     expect(result.href).toBe(direct);
   });
 });
+
+it("identifies X GIFs without treating ordinary silent MP4s as GIFs", async () => {
+  const { isXGifMedia } = await import("../server/video.js");
+  expect(
+    isXGifMedia("https://video.twimg.com/tweet_video/HSbkx59W0AENuVq.mp4"),
+  ).toBe(true);
+  expect(
+    isXGifMedia("https://video.twimg.com/ext_tw_video/1/pu/vid/silent.mp4"),
+  ).toBe(false);
+  expect(
+    isXGifMedia("https://video.twimg.com.example.net/tweet_video/ABC.mp4"),
+  ).toBe(false);
+  expect(isXGifMedia("https://video.twimg.com/tweet_video_thumb/ABC.jpg")).toBe(
+    false,
+  );
+  expect(isXGifMedia(undefined)).toBe(false);
+});
+
+it("offers a real GIF under the same X job and preserves its MP4", async () => {
+  const { execFileSync } = await import("node:child_process");
+  try {
+    execFileSync("ffmpeg", ["-version"], { stdio: "ignore" });
+  } catch {
+    return;
+  } // FFmpeg-dependent coverage; unit tests can run without system encoders.
+  const route = createVideoRoute(true, false, async (_url, dir) => {
+    execFileSync("ffmpeg", [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc2=size=96x96:rate=10",
+      "-t",
+      "1",
+      "-c:v",
+      "libx264",
+      "-pix_fmt",
+      "yuv420p",
+      join(dir, "video.mp4"),
+    ]);
+    return true;
+  });
+  const server = createServer(route).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const { port } = server.address() as { port: number };
+    const root = `http://127.0.0.1:${port}/api/video-jobs`;
+    const started = await fetch(root, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: "https://x.com/example/status/123" }),
+    });
+    expect(started.status).toBe(202);
+    const { id } = await started.json();
+    const job = `${root}/${id}`;
+    await expect
+      .poll(async () => (await (await fetch(job)).json()).state)
+      .toBe("ready");
+    expect(await (await fetch(job)).json()).toMatchObject({
+      gif: true,
+      animation: true,
+    });
+    const gif = await fetch(job + "/gif");
+    expect(gif.headers.get("content-type")).toBe("image/gif");
+    expect(gif.headers.get("content-disposition")).toContain(
+      "cropotter-animation.gif",
+    );
+    const bytes = Buffer.from(await gif.arrayBuffer());
+    expect(bytes.subarray(0, 6).toString()).toBe("GIF89a");
+    expect(bytes.includes(Buffer.from("NETSCAPE2.0"))).toBe(true);
+    expect(bytes.at(-1)).toBe(0x3b);
+    const mp4 = await fetch(job + "/file");
+    expect(mp4.headers.get("content-type")).toBe("video/mp4");
+    expect(
+      Buffer.from(await mp4.arrayBuffer())
+        .subarray(4, 8)
+        .toString(),
+    ).toBe("ftyp");
+    await fetch(job, { method: "DELETE" });
+    expect((await fetch(job + "/gif")).status).toBe(404);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});

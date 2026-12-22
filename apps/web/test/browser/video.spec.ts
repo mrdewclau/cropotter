@@ -705,3 +705,52 @@ test("sends the current video straight to Audio and can return without preparing
   await expect(extract).toBeInViewport({ ratio: 1 });
   expect(posted).toBe(1);
 });
+
+test("X GIF preview loops and offers both download formats on a short viewport", async ({
+  page,
+}) => {
+  const id = "d".repeat(48);
+  await page.setViewportSize({ width: 375, height: 600 });
+  await page.route("**/api/video-jobs", (route) =>
+    route.fulfill({ status: 202, json: { id } }),
+  );
+  await page.route("**/api/video-jobs/" + id, (route) =>
+    route.fulfill({ json: { state: "ready", animation: true, gif: true } }),
+  );
+  await page.route("**/api/video-jobs/" + id + "/preview", (route) =>
+    route.fulfill({
+      path: "apps/web/public/share/cropotter-preview-v1.mp4",
+      contentType: "video/mp4",
+    }),
+  );
+  await page.route("**/api/video-jobs/" + id + "/gif", (route) =>
+    route.fulfill({
+      contentType: "image/gif",
+      headers: {
+        "Content-Disposition": 'attachment; filename="cropotter-animation.gif"',
+      },
+      body: Buffer.from("GIF89a"),
+    }),
+  );
+  await page.goto("/video/");
+  await page.getByLabel("Video link").fill("https://x.com/example/status/123");
+  await page.getByRole("button", { name: "Open video" }).click();
+  const player = page.getByLabel("Animated GIF preview");
+  await expect(player).toHaveJSProperty("loop", true);
+  await expect(player).toHaveJSProperty("muted", true);
+  const gif = page.getByRole("link", { name: "Download GIF" });
+  const mp4 = page.getByRole("link", { name: "Download MP4" });
+  for (const action of [gif, mp4]) {
+    await expect(action).toBeInViewport({ ratio: 1 });
+  }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollHeight <= innerHeight,
+    ),
+  ).toBe(true);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    gif.click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("cropotter-animation.gif");
+});
