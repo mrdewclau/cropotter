@@ -19,6 +19,8 @@ import { isPublicAddress, LinkError } from "./url-policy.js";
 const LEGACY_MAX = 24 * 1024 * 1024;
 export const VIDEO_MAX = 100_000_000;
 const TTL = 120_000;
+const GIF_MAX_BYTES = 24 * 1024 * 1024;
+const GIF_MAX_SECONDS = 30;
 const JOB_TIMEOUT = 150_000;
 type Stage = "checking" | "fetching" | "preparing";
 const runFile = promisify(execFile);
@@ -353,6 +355,21 @@ export function extractorFailure(hostname: string, stderr: string): LinkError {
   );
 }
 
+export function isXGifMedia(value: unknown): boolean {
+  if (typeof value !== "string" || value.length > 2048) return false;
+  try {
+    const url = new URL(value);
+    return (
+      url.origin === "https://video.twimg.com" &&
+      !url.username &&
+      !url.password &&
+      /^\/tweet_video\/[\w-]+\.mp4$/.test(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function extract(
   url: URL,
   dir: string,
@@ -360,10 +377,11 @@ async function extract(
   executable: string,
   max: number,
   onStage?: (stage: Stage, encodedPercent?: number) => void,
-) {
+): Promise<boolean | void> {
   const video = await resolveSharedVideo(url, signal);
   const isX = video.hostname === "x.com";
   const gateway = await proxy(max, isX);
+  let animation = false;
   try {
     signal.throwIfAborted();
     await new Promise<void>((resolve, reject) => {
@@ -394,11 +412,15 @@ async function extract(
           "0",
           "--match-filters",
           "!is_live & !was_live & duration <=? 600",
+          ...(isX
+            ? ["--no-simulate", "--print", "after_move:CO_X_MEDIA %(url)j"]
+            : []),
           "--format",
           (isX
             ? [
                 // X's direct MP4 variants may not declare their codecs; probe the
                 // downloaded container. Prefer muxed video before split HLS.
+                "bv*[ext=mp4][protocol=https][url^='https://video.twimg.com/tweet_video/']",
                 "b[ext=mp4][protocol=https][height<=720]",
                 "b[ext=mp4][protocol=https][width<=720]",
                 "bv[ext=mp4][protocol^=m3u8][height<=720]+ba[ext=mp4][protocol^=m3u8]",
@@ -466,10 +488,22 @@ async function extract(
         diagnosticTail = (diagnosticTail + chunk).slice(-8192);
       });
       let progressTail = "";
+      let mediaTail = "";
       child.stdout?.on("data", (chunk: Buffer) => {
         const combined = progressTail + chunk.toString("utf8");
         if (combined.includes("CO_VIDEO_FETCH")) onStage?.("fetching");
         progressTail = combined.slice(-24);
+        if (!isX) return;
+        const lines = (mediaTail + chunk.toString("utf8")).split("\n");
+        mediaTail = (lines.pop() ?? "").slice(-4096);
+        for (const line of lines) {
+          if (!line.startsWith("CO_X_MEDIA ") || line.length > 4096) continue;
+          try {
+            animation = isXGifMedia(JSON.parse(line.slice(11)));
+          } catch {
+            // An absent or unknown media URL does not change normal MP4 handling.
+          }
+        }
       });
       const kill = () => {
         if (child.pid) {
@@ -511,6 +545,7 @@ async function extract(
   await normalizeVideo(output.file, dir, max, signal, (percent) =>
     onStage?.("preparing", percent),
   );
+  return animation;
 }
 
 type Ready = { file: string; size: number };
@@ -519,6 +554,8 @@ type Job = {
   state: "preparing" | "ready" | "failed" | "canceled";
   dir?: string;
   ready?: Ready;
+  gif?: Ready;
+  animation?: boolean;
   message?: string;
   expires: number;
   transfer: boolean;
@@ -784,12 +821,72 @@ async function verifyOutput(dir: string, max: number): Promise<Ready> {
   return { file, size: info.size };
 }
 
+async function exportGif(
+  mp4: Ready,
+  dir: string,
+  signal: AbortSignal,
+): Promise<Ready | undefined> {
+  const file = join(dir, "animation.gif");
+  try {
+    const source = await probeVideo(mp4.file, signal);
+    if (source.duration > GIF_MAX_SECONDS) return;
+    await runFile(
+      "ffmpeg",
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostdin",
+        "-y",
+        "-filter_complex_threads",
+        "1",
+        "-threads",
+        "2",
+        ...SAFE_MP4_PROBE,
+        "-i",
+        mp4.file,
+        "-filter_complex",
+        "[0:v:0]fps=15,scale=w='min(iw,480)':h='min(ih,480)':force_original_aspect_ratio=decrease:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse",
+        "-an",
+        "-loop",
+        "0",
+        "-t",
+        String(GIF_MAX_SECONDS),
+        "-fs",
+        String(GIF_MAX_BYTES + 1024 * 1024),
+        "-f",
+        "gif",
+        file,
+      ],
+      { signal, timeout: 15_000, maxBuffer: 8192, killSignal: "SIGKILL" },
+    );
+    const { size } = await stat(file);
+    if (size < 14 || size > GIF_MAX_BYTES) throw new Error("GIF size");
+    const handle = await open(file, "r");
+    try {
+      const head = Buffer.alloc(6);
+      const tail = Buffer.alloc(1);
+      await handle.read(head, 0, head.length, 0);
+      await handle.read(tail, 0, tail.length, size - 1);
+      if (head.toString("ascii") !== "GIF89a" || tail[0] !== 0x3b)
+        throw new Error("GIF format");
+    } finally {
+      await handle.close();
+    }
+    return { file, size };
+  } catch {
+    await rm(file, { force: true }).catch(() => undefined);
+    return;
+  }
+}
+
 async function sendFile(
   req: IncomingMessage,
   res: ServerResponse,
   ready: Ready,
   signal?: AbortSignal,
   inline = false,
+  gif = false,
 ) {
   let start = 0,
     end = ready.size - 1;
@@ -817,12 +914,14 @@ async function sendFile(
     res.setHeader("Content-Range", `bytes ${start}-${end}/${ready.size}`);
   }
   res.writeHead(req.headers.range ? 206 : 200, {
-    "Content-Type": "video/mp4",
+    "Content-Type": gif ? "image/gif" : "video/mp4",
     "Content-Length": end - start + 1,
     "Cache-Control": "no-store",
     "Content-Disposition": inline
       ? "inline"
-      : 'attachment; filename="cropotter-video.mp4"',
+      : gif
+        ? 'attachment; filename="cropotter-animation.gif"'
+        : 'attachment; filename="cropotter-video.mp4"',
     "Accept-Ranges": "bytes",
     "X-Content-Type-Options": "nosniff",
   });
@@ -877,10 +976,11 @@ export function createVideoRoute(
   const workdir = () =>
     mkdtemp(join(process.env.CROPOTTER_VIDEO_TMP ?? tmpdir(), "crop-video-"));
   async function prepare(id: string, job: Job, url: URL) {
+    const deadline = Date.now() + JOB_TIMEOUT;
     const timer = setTimeout(() => job.controller.abort(), JOB_TIMEOUT);
     try {
       job.dir = await workdir();
-      await run(
+      const animation = await run(
         url,
         job.dir,
         job.controller.signal,
@@ -893,6 +993,20 @@ export function createVideoRoute(
       );
       job.controller.signal.throwIfAborted();
       job.ready = await verifyOutput(job.dir, VIDEO_MAX);
+      if (url.hostname === "x.com" && animation) {
+        job.animation = true;
+        job.phase = "preparing";
+        const timeLeft = deadline - Date.now() - 1_000;
+        if (timeLeft > 0)
+          job.gif = await exportGif(
+            job.ready,
+            job.dir,
+            AbortSignal.any([
+              job.controller.signal,
+              AbortSignal.timeout(timeLeft),
+            ]),
+          );
+      }
       job.controller.signal.throwIfAborted();
       job.state = "ready";
     } catch (e) {
@@ -983,7 +1097,7 @@ export function createVideoRoute(
         "Video downloads aren’t available on this server.",
       );
     const ticket =
-      /^\/api\/video-jobs\/([a-f0-9]{48})(?:\/(file|preview|lease))?$/.exec(
+      /^\/api\/video-jobs\/([a-f0-9]{48})(?:\/(file|preview|lease|gif))?$/.exec(
         path,
       );
     // MCP hands out an expiring bearer download URL. Permit clicking that
@@ -1029,13 +1143,20 @@ export function createVideoRoute(
         res.end();
         return;
       }
-      if (mode === "file" || mode === "preview") {
+      if (mode === "file" || mode === "preview" || mode === "gif") {
         const inline = mode === "preview";
+        const output = mode === "gif" ? job.gif : job.ready;
+        if (mode === "gif" && job.state === "ready" && !output)
+          return reply(
+            res,
+            404,
+            "No GIF export is available. Download the MP4 instead.",
+          );
         if (req.method !== "GET" && req.method !== "HEAD")
           return reply(res, 405, "Use GET.");
         if (
           job.state !== "ready" ||
-          !job.ready ||
+          !output ||
           (inline
             ? job.previewing >= 3 || job.previewAttempts >= 64
             : job.transfer || job.attempts >= 8)
@@ -1060,9 +1181,10 @@ export function createVideoRoute(
           await sendFile(
             req,
             res,
-            job.ready,
+            output,
             AbortSignal.timeout(JOB_TIMEOUT),
             inline,
+            mode === "gif",
           );
           if (sending && !inline && !req.headers.range) job.completed = true;
         } catch {
@@ -1094,6 +1216,8 @@ export function createVideoRoute(
       if (req.method !== "GET") return reply(res, 405, "Use GET.");
       return json(res, 200, {
         state: job.state,
+        animation: job.animation,
+        gif: job.gif ? true : undefined,
         phase: job.phase,
         encodedPercent: job.encodedPercent,
         message: job.message,

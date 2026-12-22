@@ -40,6 +40,8 @@ type Result = {
   encodedPercent?: number;
   reconnecting?: boolean;
   job?: string;
+  animation?: boolean;
+  gif?: boolean;
 };
 
 function VideoProgress({
@@ -400,6 +402,8 @@ export function VideoTool() {
       activeJob.current = job;
       const deadline = Date.now() + 155_000;
       let failures = 0;
+      let animation = false;
+      let gif = false;
       for (;;) {
         controller.signal.throwIfAborted();
         const remaining = deadline - Date.now();
@@ -439,7 +443,11 @@ export function VideoTool() {
 
         failures = 0;
         const ticket = await status.json().catch(() => ({}));
-        if (status.ok && ticket.state === "ready") break;
+        if (status.ok && ticket.state === "ready") {
+          animation = ticket.animation === true;
+          gif = animation && ticket.gif === true;
+          break;
+        }
         if (!status.ok || ticket.state !== "preparing")
           throw new Error(
             typeof ticket.message === "string"
@@ -475,7 +483,13 @@ export function VideoTool() {
       completed = true;
       setResult({
         kind: "ready",
-        message: "Video ready to watch.",
+        message: gif
+          ? "GIF ready to download."
+          : animation
+            ? "GIF export unavailable. The MP4 is ready."
+            : "Video ready to watch.",
+        animation,
+        gif,
         href: job + "/file",
         job,
       });
@@ -655,7 +669,14 @@ export function VideoTool() {
                           controls
                           playsInline
                           preload="metadata"
-                          aria-label="Video player"
+                          autoPlay={result.animation}
+                          loop={result.animation}
+                          muted={result.animation}
+                          aria-label={
+                            result.animation
+                              ? "Animated GIF preview"
+                              : "Video player"
+                          }
                           onError={() => {
                             setPlaybackError(true);
                             if (result.job) void checkPreview(result.job);
@@ -683,13 +704,23 @@ export function VideoTool() {
                             key={result.job}
                             url={result.job + "/preview"}
                           />
-                          <button
-                            className="button secondary"
-                            type="button"
-                            onClick={() => setAudioJob(result.job)}
-                          >
-                            Extract audio
-                          </button>
+                          {result.gif ? (
+                            <a
+                              className="button secondary"
+                              href={result.job + "/gif"}
+                              download="cropotter-animation.gif"
+                            >
+                              Download GIF <Icon name="download" size={18} />
+                            </a>
+                          ) : !result.animation ? (
+                            <button
+                              className="button secondary"
+                              type="button"
+                              onClick={() => setAudioJob(result.job)}
+                            >
+                              Extract audio
+                            </button>
+                          ) : null}
                           <a
                             className="button secondary"
                             href={result.href}
