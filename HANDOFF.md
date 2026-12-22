@@ -1,5 +1,10 @@
 # Pick up CropOtter here
 
+## Latest release: public X GIF downloads (2026-12-21 ET)
+
+The [Video Downloader](https://cropotter.com/video/) now offers a looping **Download GIF** for supported X animations, alongside the existing MP4 download. [Release verification and rollback](docs/deployment-2026-12-21-x-gif.md).
+
+
 Paste a copied image into Fit to Size, or send a prepared Video Downloader clip straight to Audio. See [behavior and browser coverage](docs/fit-paste-and-audio-handoff.md).
 
 ## Photos to PDF
